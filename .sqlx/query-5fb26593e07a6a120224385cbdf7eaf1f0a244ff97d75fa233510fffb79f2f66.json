@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        INSERT INTO source_tracks (provider, external_id, title, duration, isrc, release_id, recording_id)\n        VALUES ($1, $2, $3, $4, $5, $6, $7)\n        RETURNING id\n        ",
+  "query": "\n        INSERT INTO source_tracks (provider, external_id, title, duration, isrc, release_id, recording_id, recording_mbid)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)\n        RETURNING id\n        ",
   "describe": {
     "columns": [
       {
@@ -62,12 +62,13 @@
           }
         },
         "Int8",
-        "Int8"
+        "Int8",
+        "Uuid"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "e1ec3f1e0f4f39326bf520119e818f3043d7e854b1e1e2ac4171165a56807aee"
+  "hash": "5fb26593e07a6a120224385cbdf7eaf1f0a244ff97d75fa233510fffb79f2f66"
 }

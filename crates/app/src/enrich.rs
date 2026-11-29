@@ -11,7 +11,7 @@
 
 use semitone_db::{
     browse::{self, ProposeError},
-    catalog::{self, CreditedPerson},
+    catalog::{self, CreditedPerson, EnrichmentLookup},
 };
 use semitone_domain::{
     PersonId, RecordingId, SourceTrackId, WorkId,
@@ -48,10 +48,16 @@ impl App {
         if subject.recording_mbid.is_some() {
             return Ok(());
         }
-        let Some(&first) = musicbrainz.recordings_by_isrc(&subject.isrc).await?.first() else {
-            return Ok(());
+        let mbid = match &subject.lookup {
+            EnrichmentLookup::Recording(mbid) => *mbid,
+            EnrichmentLookup::Isrc(isrc) => {
+                match musicbrainz.recordings_by_isrc(isrc).await?.first() {
+                    Some(&first) => first,
+                    None => return Ok(()),
+                }
+            }
         };
-        let Some(found) = musicbrainz.recording(first).await? else {
+        let Some(found) = musicbrainz.recording(mbid).await? else {
             return Ok(());
         };
         Enrichment {

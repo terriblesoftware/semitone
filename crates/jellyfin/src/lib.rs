@@ -10,7 +10,7 @@ use std::{fmt::Write as _, time::Duration};
 
 use reqwest::StatusCode;
 use semitone_domain::{
-    catalog::{ExternalId, PersonName, Title},
+    catalog::{ExternalId, Mbid, PersonName, Title},
     listening::ListeningTime,
 };
 use serde::{Deserialize, Serialize};
@@ -76,6 +76,9 @@ pub struct NowPlaying {
     /// Credited artists (with their Jellyfin ids when known), in order.
     pub artists: Vec<(Option<ExternalId>, PersonName)>,
     pub album: Option<(Option<ExternalId>, Title)>,
+    /// The MusicBrainz recording, from the item's `MusicBrainzRecording`
+    /// provider id (set by Jellyfin's MusicBrainz metadata).
+    pub recording: Option<Mbid>,
 }
 
 /// One active client session.
@@ -221,7 +224,7 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 
 mod wire {
     use semitone_domain::{
-        catalog::{ExternalId, PersonName, Title},
+        catalog::{ExternalId, Mbid, PersonName, Title},
         listening::ListeningTime,
     };
     use serde::Deserialize;
@@ -250,6 +253,8 @@ mod wire {
         artist_items: Vec<NameId>,
         #[serde(default)]
         artists: Vec<String>,
+        #[serde(default)]
+        provider_ids: std::collections::HashMap<String, String>,
     }
 
     #[derive(Debug, Deserialize)]
@@ -309,6 +314,10 @@ mod wire {
                 title: Title::parse(self.name.as_deref()?).ok()?,
                 duration: time(self.run_time_ticks?),
                 artists,
+                recording: self
+                    .provider_ids
+                    .get("MusicBrainzRecording")
+                    .and_then(|id| Mbid::parse(id).ok()),
                 album: self.album.as_deref().and_then(|album| {
                     Some((
                         self.album_id

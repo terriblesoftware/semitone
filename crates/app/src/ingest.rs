@@ -64,6 +64,12 @@ impl App {
             Some(isrc) => catalog::recording_for_isrc(&mut *tx, isrc).await?,
             None => None,
         };
+        // The same MusicBrainz recording is the same recording too.
+        let known_recording = match (known_recording, track.recording_mbid) {
+            (Some(known), _) => Some(known),
+            (None, Some(mbid)) => catalog::recording_for_mbid(&mut *tx, mbid).await?,
+            (None, None) => None,
+        };
         let recording = match known_recording {
             Some(recording) => recording,
             None => create_recording(&mut tx, track, release).await?,
@@ -77,6 +83,7 @@ impl App {
                 title: &track.title,
                 duration: track.duration,
                 isrc: track.isrc.as_ref(),
+                recording_mbid: track.recording_mbid,
                 release,
                 recording: Some(recording),
             },
@@ -85,7 +92,7 @@ impl App {
         tx.commit().await?;
 
         tracing::debug!(source_track = %id, title = %track.title, ?provider, "ingested new track");
-        if self.musicbrainz.is_some() && track.isrc.is_some() {
+        if self.musicbrainz.is_some() && (track.isrc.is_some() || track.recording_mbid.is_some()) {
             self.enqueue(Job::EnrichSourceTrack { track: id }).await?;
         }
         Ok(SourceTrackSummary {
@@ -103,6 +110,7 @@ fn provider_track(track: &SpotifyTrack) -> ProviderTrack {
         title: track.title.clone(),
         duration: track.duration,
         isrc: track.isrc.clone(),
+        recording_mbid: None,
         artists: track
             .artists
             .iter()

@@ -55,6 +55,7 @@ pub struct NewSourceTrack<'a> {
     pub title: &'a Title,
     pub duration: ListeningTime,
     pub isrc: Option<&'a Isrc>,
+    pub recording_mbid: Option<Mbid>,
     pub release: Option<ReleaseId>,
     pub recording: Option<RecordingId>,
 }
@@ -65,8 +66,8 @@ pub async fn insert_source_track(
 ) -> Result<SourceTrackId, DbError> {
     let id = sqlx::query_scalar!(
         r#"
-        INSERT INTO source_tracks (provider, external_id, title, duration, isrc, release_id, recording_id)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        INSERT INTO source_tracks (provider, external_id, title, duration, isrc, release_id, recording_id, recording_mbid)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         RETURNING id
         "#,
         DbProvider::from(new.provider) as DbProvider,
@@ -76,10 +77,25 @@ pub async fn insert_source_track(
         new.isrc.map(Isrc::as_str),
         new.release.map(ReleaseId::get),
         new.recording.map(RecordingId::get),
+        new.recording_mbid.map(Mbid::as_uuid),
     )
     .fetch_one(executor)
     .await?;
     Ok(SourceTrackId::from_raw(id))
+}
+
+/// The live recording linked to MusicBrainz recording `mbid`, if any.
+pub async fn recording_for_mbid(
+    executor: impl PgExecutor<'_>,
+    mbid: Mbid,
+) -> Result<Option<RecordingId>, DbError> {
+    let id = sqlx::query_scalar!(
+        "SELECT id FROM recordings WHERE mbid = $1 AND merged_into IS NULL ORDER BY id LIMIT 1",
+        mbid.as_uuid()
+    )
+    .fetch_optional(executor)
+    .await?;
+    Ok(id.map(RecordingId::from_raw))
 }
 
 /// A recording already known under this ISRC, if any.
@@ -473,10 +489,19 @@ pub async fn work_state(
 /// What enrichment starts from: a source track and the recording it maps to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnrichmentSubject {
-    pub isrc: Isrc,
+    /// How to find the track in MusicBrainz: the recording the provider
+    /// named, or its ISRC.
+    pub lookup: EnrichmentLookup,
     pub recording: RecordingId,
     pub recording_mbid: Option<Mbid>,
     pub work: WorkId,
+}
+
+/// How a source track can be found in MusicBrainz.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EnrichmentLookup {
+    Recording(Mbid),
+    Isrc(Isrc),
 }
 
 pub async fn enrichment_subject(
@@ -484,9 +509,9 @@ pub async fn enrichment_subject(
     track: SourceTrackId,
 ) -> Result<Option<EnrichmentSubject>, DbError> {
     let Some(row) = sqlx::query!(
-        r#"SELECT st.isrc::text AS "isrc!", r.id AS recording, r.mbid, r.work_id
+        r#"SELECT st.isrc::text AS isrc, st.recording_mbid AS hint, r.id AS recording, r.mbid, r.work_id
            FROM source_tracks st JOIN recordings r ON r.id = st.recording_id AND r.merged_into IS NULL
-           WHERE st.id = $1 AND st.isrc IS NOT NULL"#,
+           WHERE st.id = $1 AND (st.isrc IS NOT NULL OR st.recording_mbid IS NOT NULL)"#,
         track.get()
     )
     .fetch_optional(executor)
@@ -494,8 +519,15 @@ pub async fn enrichment_subject(
     else {
         return Ok(None);
     };
+    let lookup = match (row.hint, row.isrc) {
+        (Some(hint), _) => EnrichmentLookup::Recording(Mbid::from_uuid(hint)),
+        (None, Some(isrc)) => EnrichmentLookup::Isrc(
+            Isrc::parse(&isrc).map_err(DbError::corrupt("source_track.isrc"))?,
+        ),
+        (None, None) => return Ok(None),
+    };
     Ok(Some(EnrichmentSubject {
-        isrc: Isrc::parse(&row.isrc).map_err(DbError::corrupt("source_track.isrc"))?,
+        lookup,
         recording: RecordingId::from_raw(row.recording),
         recording_mbid: row.mbid.map(Mbid::from_uuid),
         work: WorkId::from_raw(row.work_id),

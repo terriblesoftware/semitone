@@ -56,6 +56,8 @@ pub struct ProviderTrack {
     pub title: Title,
     pub duration: crate::listening::ListeningTime,
     pub isrc: Option<Isrc>,
+    /// The MusicBrainz recording, when the provider knows it.
+    pub recording_mbid: Option<Mbid>,
     /// Credited artists in the provider's order.
     pub artists: Vec<ProviderArtist>,
     pub release: Option<ProviderRelease>,

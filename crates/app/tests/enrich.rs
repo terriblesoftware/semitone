@@ -13,7 +13,7 @@ use semitone_domain::{
     account::{User, Username},
     browse::Lookup,
     catalog::{
-        ExternalId, Headline, Isrc, PerformanceRole, PersonName, Position, Provider, Title,
+        ExternalId, Headline, Isrc, Mbid, PerformanceRole, PersonName, Position, Provider, Title,
         WorkRole,
     },
     credentials::NewPassword,
@@ -50,7 +50,7 @@ struct Harness {
     app: App,
     pool: PgPool,
     /// Kept alive for the duration of the test.
-    _musicbrainz: MockServer,
+    musicbrainz_server: MockServer,
     admin: User,
 }
 
@@ -81,16 +81,22 @@ impl Harness {
             })
             .await
             .unwrap();
-        mount_musicbrainz(&musicbrainz).await;
+        mountmusicbrainz_server(&musicbrainz).await;
         Self {
             app,
             pool,
-            _musicbrainz: musicbrainz,
+            musicbrainz_server: musicbrainz,
             admin,
         }
     }
 
     async fn ingest(&self, spotify_id: &str) -> Ingested {
+        self.ingest_as(spotify_id, false).await
+    }
+
+    /// Ingests the Aria, identified by ISRC or (with `by_mbid`) by the
+    /// MusicBrainz recording the provider named.
+    async fn ingest_as(&self, spotify_id: &str, by_mbid: bool) -> Ingested {
         let pool = &self.pool;
         let t = |s: &str| Title::parse(s).unwrap();
         let person = |id: &str, name: &str| {
@@ -138,7 +144,8 @@ impl Harness {
                 external_id: &ExternalId::parse(spotify_id).unwrap(),
                 title: &t("Goldberg Variations, BWV 988: Aria"),
                 duration: ListeningTime::from_secs(184),
-                isrc: Some(&Isrc::parse(ISRC).unwrap()),
+                isrc: (!by_mbid).then(|| Isrc::parse(ISRC).unwrap()).as_ref(),
+                recording_mbid: by_mbid.then(|| Mbid::parse(RECORDING).unwrap()),
                 release: None,
                 recording: Some(recording),
             },
@@ -190,7 +197,7 @@ impl Harness {
     }
 }
 
-async fn mount_musicbrainz(server: &MockServer) {
+async fn mountmusicbrainz_server(server: &MockServer) {
     let respond = |p: String, body: serde_json::Value| {
         Mock::given(method("GET"))
             .and(path(p))
@@ -335,4 +342,22 @@ async fn duplicate_recordings_are_proposed_for_merging(pool: PgPool) {
         "proposed by MusicBrainz, decided by editors"
     );
     assert!(proposals[0].reason.as_deref().unwrap().contains(RECORDING));
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn a_recording_the_provider_names_is_looked_up_directly(pool: PgPool) {
+    let h = Harness::new(pool).await;
+    let ingested = h.ingest_as("aria", true).await;
+    h.enrich(ingested.track).await;
+    let whole = h.work(ingested.whole_work).await;
+    assert_eq!(
+        whole.headline,
+        Headline::Composer,
+        "enriched as through the ISRC"
+    );
+    let requests = h.musicbrainz_server.received_requests().await.unwrap();
+    assert!(
+        requests.iter().all(|r| !r.url.path().contains("/isrc/")),
+        "no ISRC lookup was needed"
+    );
 }

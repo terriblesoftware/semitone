@@ -316,6 +316,7 @@ fn provider_track(server: JellyfinServerId, playing: &NowPlaying) -> ProviderTra
         title: playing.title.clone(),
         duration: playing.duration.max(ListeningTime::from_secs(1)),
         isrc: None,
+        recording_mbid: playing.recording,
         artists: playing.artists.iter().map(artist).collect(),
         release: playing
             .album

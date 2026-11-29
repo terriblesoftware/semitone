@@ -199,6 +199,7 @@ fn provider_track(s: &Submission) -> ProviderTrack {
         title: s.title.clone(),
         duration: s.duration,
         isrc: s.isrc.clone(),
+        recording_mbid: s.recording_mbid,
         artists: vec![ProviderArtist {
             id: derived_id("artist", &[&artist]),
             name: s.artist.clone(),

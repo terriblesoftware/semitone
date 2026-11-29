@@ -53,7 +53,8 @@ async fn reads_music_sessions_and_ignores_the_rest() {
             { "UserId": "4f2a9d", "UserName": "clara", "Client": "Finamp",
               "NowPlayingItem": { "Id": "item1", "Name": "Aria", "Type": "Audio", "RunTimeTicks": 1_847_330_000_u64,
                                   "Album": "Goldberg Variations", "AlbumId": "album1",
-                                  "ArtistItems": [{ "Name": "Glenn Gould", "Id": "artist1" }] },
+                                  "ArtistItems": [{ "Name": "Glenn Gould", "Id": "artist1" }],
+                                  "ProviderIds": { "MusicBrainzRecording": "93036a0a-0513-4d27-b384-4a5d9b674a37", "MusicBrainzTrack": "not-a-recording" } },
               "PlayState": { "PositionTicks": 612_300_000, "IsPaused": false } },
             { "UserId": "other", "NowPlayingItem": { "Id": "film", "Name": "A Film", "Type": "Movie", "RunTimeTicks": 1 } },
             { "UserId": "idle" },
@@ -69,6 +70,11 @@ async fn reads_music_sessions_and_ignores_the_rest() {
     assert_eq!(playing.duration, ListeningTime::from_millis(184_733));
     assert_eq!(clara.position, ListeningTime::from_millis(61_230));
     assert_eq!(playing.artists[0].1.as_str(), "Glenn Gould");
+    assert_eq!(
+        playing.recording.map(|m| m.to_string()).as_deref(),
+        Some("93036a0a-0513-4d27-b384-4a5d9b674a37"),
+        "the recording MBID, not the release track's"
+    );
     assert!(sessions[1].playing.is_none(), "films are not music");
     assert!(sessions[2].playing.is_none());
 }
