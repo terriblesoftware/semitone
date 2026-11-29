@@ -11,6 +11,8 @@ name = "semitone"
 path = "src/main.rs"
 
 [dependencies]
+metrics.workspace = true
+metrics-exporter-prometheus.workspace = true
 anyhow.workspace = true
 axum.workspace = true
 figment.workspace = true

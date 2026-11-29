@@ -94,6 +94,7 @@ environment variables. Unknown keys are rejected.
 | `spotify_client_secret` / `spotify_client_secret_file` | | |
 | `musicbrainz_contact` | | Enables MusicBrainz enrichment; a URL or email where MusicBrainz can reach you |
 | `musicbrainz_url` | `https://musicbrainz.org/ws/2/` | A mirror, if you run one |
+| `metrics_bind` | | Serves Prometheus metrics at `/metrics` on this address (keep it private) |
 | `lastfm_api_key` (or `_file`) | | Enables Last.fm history imports and track-length lookups for imports |
 
 ## Development

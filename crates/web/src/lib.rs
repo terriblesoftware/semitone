@@ -23,6 +23,7 @@ mod htmx;
 mod page;
 mod public_url;
 mod redirect;
+mod request_metrics;
 mod routes;
 
 pub use public_url::{PublicUrl, PublicUrlError};
@@ -102,6 +103,8 @@ impl Web {
             .map_err(|e| SetupError::TrustedOrigin(format!("{e:?}")))?;
 
         let router = routes::router()
+            // Per matched route, where the route template is known.
+            .route_layer(axum::middleware::from_fn(request_metrics::track))
             .layer(
                 ServiceBuilder::new()
                     .layer(TraceLayer::new_for_http())

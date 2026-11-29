@@ -66,7 +66,7 @@ impl SpotifyIntegration {
             };
             let mut conn = app.db.connection().await?;
             if matches!(
-                listening::record(&mut conn, &listen).await?,
+                crate::listening::record_listen(&mut conn, &listen).await?,
                 listening::Recorded::Inserted(_)
             ) {
                 recorded += 1;

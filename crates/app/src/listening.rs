@@ -11,6 +11,20 @@ use semitone_domain::{
 
 use crate::{App, InternalError};
 
+/// Records `listen`, counting it in the `semitone_listens_recorded_total`
+/// metric. Every path that stores a listen goes through here.
+pub(crate) async fn record_listen(
+    conn: &mut semitone_db::PgConnection,
+    listen: &NewListen,
+) -> Result<Recorded, InternalError> {
+    let recorded = listening::record(conn, listen).await?;
+    if matches!(recorded, Recorded::Inserted(_)) {
+        metrics::counter!("semitone_listens_recorded_total", "origin" => listen.origin.as_str())
+            .increment(1);
+    }
+    Ok(recorded)
+}
+
 impl App {
     /// Advances `user`'s playback engine for `provider` by one snapshot,
     /// recording any listen that finished. Atomic: the engine's state and
@@ -41,7 +55,7 @@ impl App {
                         origin: ListenOrigin::Live,
                         estimated: false,
                     };
-                    if listening::record(&mut tx, &listen).await? == Recorded::Overlapping {
+                    if record_listen(&mut tx, &listen).await? == Recorded::Overlapping {
                         // The engine never produces overlaps on its own; this
                         // means history was also written another way.
                         tracing::warn!(%user, ?listen, "skipping a listen that overlaps an existing one");

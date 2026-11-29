@@ -2,6 +2,7 @@
 //! and runs until asked to stop.
 
 mod config;
+mod metrics_server;
 
 use std::{process::ExitCode, time::Duration};
 
@@ -52,6 +53,11 @@ async fn run() -> anyhow::Result<()> {
         .await
         .context("could not migrate the database")?;
 
+    // Installed before anything records, so no early metric is lost.
+    let metrics = match config.metrics_bind {
+        Some(bind) => Some(metrics_server::serve(bind).await?),
+        None => None,
+    };
     let app = App::new(
         db,
         Settings {
@@ -99,6 +105,9 @@ async fn run() -> anyhow::Result<()> {
         .context("server error")?;
 
     janitor.abort();
+    for task in metrics.into_iter().flatten() {
+        task.abort();
+    }
     // Safe to stop mid-job: claims expire and every job is idempotent.
     worker.abort();
     if let Some(jellyfin) = jellyfin {

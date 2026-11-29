@@ -15,7 +15,7 @@ use std::{collections::HashMap, time::Duration as StdDuration};
 use semitone_db::{
     catalog::{self, SourceTrackSummary},
     imports,
-    listening::{self, NewListen, Recorded},
+    listening::{NewListen, Recorded},
     spotify_accounts,
 };
 use semitone_domain::{
@@ -208,7 +208,7 @@ impl App {
         // earlier upload): skipped, not an error.
         let mut conn = self.db.connection().await?;
         Ok(matches!(
-            listening::record(&mut conn, &listen).await?,
+            crate::listening::record_listen(&mut conn, &listen).await?,
             Recorded::Inserted(_)
         ))
     }

@@ -230,8 +230,12 @@ impl JellyfinPoller {
             let api_key =
                 sealer.open_str(Purpose::JellyfinApiKey(server.key_handle), &server.api_key)?;
             let sessions = match client(&server.base_url)?.sessions(&api_key).await {
-                Ok(sessions) => sessions,
+                Ok(sessions) => {
+                    metrics::counter!("semitone_polls_total", "provider" => "jellyfin", "outcome" => "ok").increment(1);
+                    sessions
+                }
                 Err(err) => {
+                    metrics::counter!("semitone_polls_total", "provider" => "jellyfin", "outcome" => "error").increment(1);
                     // An unreachable server pauses tracking; the engine closes
                     // stale listens without guessing once it is back.
                     tracing::warn!(server = %server.id, error = %err, "could not read Jellyfin sessions");

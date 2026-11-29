@@ -114,6 +114,14 @@ impl JobService<'_> {
                 Ok(Progress::Finished)
             }
         };
+        let outcome = match &result {
+            Ok(Progress::Finished) => "finished",
+            Ok(Progress::More) => "more",
+            Err(_) if attempts < MAX_ATTEMPTS => "retry",
+            Err(_) => "abandoned",
+        };
+        metrics::counter!("semitone_jobs_total", "kind" => kind.clone(), "outcome" => outcome)
+            .increment(1);
         match result {
             Ok(Progress::Finished) => jobs::finish(db, id).await?,
             Ok(Progress::More) => jobs::continue_at(db, id, now).await?,

@@ -11,7 +11,7 @@
 use semitone_db::{
     api_tokens::{self, ApiTokenSummary},
     catalog,
-    listening::{self, NewListen, Recorded},
+    listening::{NewListen, Recorded},
 };
 use semitone_domain::{
     ApiTokenId,
@@ -133,7 +133,7 @@ impl SubmissionService<'_> {
         };
         let mut conn = self.app.db.connection().await?;
         Ok(matches!(
-            listening::record(&mut conn, &listen).await?,
+            crate::listening::record_listen(&mut conn, &listen).await?,
             Recorded::Inserted(_)
         ))
     }

@@ -21,6 +21,7 @@ pkgs.testers.runNixOSTest {
       };
       # Unreachable from the sandbox: lookups back off, the service carries on.
       musicbrainz.enable = true;
+      metrics.enable = true;
     };
     environment.systemPackages = [ pkgs.curl ];
   };
@@ -89,6 +90,11 @@ pkgs.testers.runNixOSTest {
     assert '"valid":false' in valid, valid
     export = machine.succeed("curl --fail --silent --cookie /tmp/jar http://127.0.0.1:8080/settings/export/listens.csv")
     assert export.startswith("started_at,"), export
+
+    # Metrics are served on their own private port, labelled by route template.
+    metrics = machine.succeed("curl --fail --silent http://127.0.0.1:9464/metrics")
+    assert 'semitone_http_requests_total{method="GET",route="/settings/export/{format}",status="200"}' in metrics, metrics
+    machine.fail("curl --fail --silent http://127.0.0.1:8080/metrics")
 
     # Restarting keeps data (migrations are idempotent).
     machine.systemctl("restart semitone.service")

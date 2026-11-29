@@ -31,6 +31,8 @@ pub mod users;
 
 pub use database::{Database, Lock, Transaction};
 pub use error::DbError;
+/// The connection type repositories take, for callers that hold one.
+pub use sqlx::PgConnection;
 
 /// The embedded schema migrations, exposed for test harnesses.
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();

@@ -33,6 +33,8 @@ use url::Url;
 #[derive(Debug, Clone)]
 pub(crate) struct Config {
     pub(crate) bind: SocketAddr,
+    /// Where Prometheus metrics are served, if anywhere.
+    pub(crate) metrics_bind: Option<SocketAddr>,
     pub(crate) public_url: PublicUrl,
     pub(crate) registration: RegistrationPolicy,
     pub(crate) database: DatabaseConfig,
@@ -73,6 +75,9 @@ impl fmt::Debug for DatabaseUrl {
 #[serde(deny_unknown_fields)]
 struct RawConfig {
     bind: SocketAddr,
+    /// Serves Prometheus metrics at `/metrics` on this address (keep it
+    /// private); disabled when unset.
+    metrics_bind: Option<SocketAddr>,
     public_url: String,
     registration: RegistrationPolicy,
     database_url: Option<DatabaseUrl>,
@@ -192,6 +197,7 @@ impl Config {
 
         Ok(Self {
             bind: raw.bind,
+            metrics_bind: raw.metrics_bind,
             public_url,
             registration: raw.registration,
             database: DatabaseConfig {

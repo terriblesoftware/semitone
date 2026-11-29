@@ -154,6 +154,15 @@ impl SpotifyPoller {
         };
 
         let db = self.app.db.pool();
+        let label = match &outcome {
+            Ok(_) => "ok",
+            Err(PollFailure::Revoked(_)) => "revoked",
+            Err(PollFailure::Refused(_)) => "refused",
+            Err(PollFailure::Transient { .. }) => "transient",
+            Err(PollFailure::Internal(_)) => "internal",
+        };
+        metrics::counter!("semitone_polls_total", "provider" => "spotify", "outcome" => label)
+            .increment(1);
         let result = match outcome {
             Ok(observation) => {
                 spotify_accounts::reschedule(db, user, now + next_poll_in(&observation), None).await

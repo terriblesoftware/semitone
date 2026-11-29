@@ -142,6 +142,20 @@ in
       };
     };
 
+    metrics = {
+      enable = mkEnableOption "Prometheus metrics at `/metrics` on a separate, private listener";
+      listenAddress = mkOption {
+        type = types.str;
+        default = "127.0.0.1";
+        description = "Address the metrics listener binds to. Keep it private.";
+      };
+      port = mkOption {
+        type = types.port;
+        default = 9464;
+        description = "Port of the metrics listener.";
+      };
+    };
+
     lastfm.apiKeyFile = mkOption {
       type = types.nullOr types.path;
       default = null;
@@ -255,6 +269,9 @@ in
       // optionalAttrs cfg.musicbrainz.enable { SEMITONE_MUSICBRAINZ_CONTACT = cfg.musicbrainz.contact; }
       // optionalAttrs (cfg.lastfm.apiKeyFile != null) {
         SEMITONE_LASTFM_API_KEY_FILE = "%d/lastfm-api-key";
+      }
+      // optionalAttrs cfg.metrics.enable {
+        SEMITONE_METRICS_BIND = "${cfg.metrics.listenAddress}:${toString cfg.metrics.port}";
       }
       // optionalAttrs cfg.spotify.enable {
         SEMITONE_SPOTIFY_CLIENT_ID = cfg.spotify.clientId;
