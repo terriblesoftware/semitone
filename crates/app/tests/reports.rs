@@ -4,7 +4,7 @@
 use semitone_app::{App, Registration, Settings, StatusChange, Submission};
 use semitone_db::Database;
 use semitone_domain::{
-    account::{User, Username},
+    account::{ProfileVisibility, User, Username},
     catalog::{PersonName, Title},
     credentials::NewPassword,
     listening::ListeningTime,
@@ -186,13 +186,25 @@ async fn charts_cover_everyone_active_and_works_compare_performances(pool: PgPoo
         .change_status(&admin, spammer.id, StatusChange::Disable)
         .await
         .unwrap();
+    let hermit = named(&app, "hermit", "UTC").await;
+    app.accounts()
+        .update_visibility(&hermit, ProfileVisibility::Private)
+        .await
+        .unwrap();
+    app.submissions()
+        .submit(&hermit, &[play("Hilary Hahn", "Chaconne", now, 45)])
+        .await
+        .unwrap();
 
     let charts = app
         .stats()
         .charts(Period::Week, Metric::Time)
         .await
         .unwrap();
-    assert_eq!(charts.listeners, 2, "disabled accounts are left out");
+    assert_eq!(
+        charts.listeners, 2,
+        "disabled and private accounts are left out"
+    );
     assert_eq!(charts.totals.time, ListeningTime::from_secs(30 * 60));
     let artists: Vec<_> = charts
         .top_artists
@@ -217,4 +229,16 @@ async fn charts_cover_everyone_active_and_works_compare_performances(pool: PgPoo
             .unwrap()
             .is_empty()
     );
+
+    // Catalog totals leave private listening out too; its owner still sees it.
+    let semitone_domain::browse::Lookup::Found(details) = app.catalog().work(work).await.unwrap()
+    else {
+        panic!("the work exists");
+    };
+    assert_eq!(
+        details.recordings[0].totals.time,
+        ListeningTime::from_secs(30 * 60)
+    );
+    let hermits = app.stats().own_recordings(&hermit, work).await.unwrap();
+    assert_eq!(hermits[&recording].time, ListeningTime::from_secs(45 * 60));
 }

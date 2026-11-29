@@ -741,6 +741,7 @@ mod tests {
             status: AccountStatus::Active,
             created_at: now - Duration::days(1),
             time_zone: crate::time_zone::TimeZoneName::utc(),
+            visibility: crate::account::ProfileVisibility::Public,
         };
         let quota = EditQuota::DEFAULT;
         assert!(quota.allows(&user, 29, now));

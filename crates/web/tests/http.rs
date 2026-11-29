@@ -339,7 +339,11 @@ async fn time_zones_are_validated_and_saved(pool: PgPool) {
     let rejected = browser
         .post_form(
             "/settings/profile",
-            &[("display_name", ""), ("time_zone", "Mars/Olympus_Mons")],
+            &[
+                ("display_name", ""),
+                ("time_zone", "Mars/Olympus_Mons"),
+                ("visibility", "public"),
+            ],
         )
         .await;
     assert_eq!(rejected.status(), StatusCode::UNPROCESSABLE_ENTITY);
@@ -348,7 +352,11 @@ async fn time_zones_are_validated_and_saved(pool: PgPool) {
     let saved = browser
         .post_form(
             "/settings/profile",
-            &[("display_name", ""), ("time_zone", "Europe/Stockholm")],
+            &[
+                ("display_name", ""),
+                ("time_zone", "Europe/Stockholm"),
+                ("visibility", "public"),
+            ],
         )
         .await;
     assert_eq!(saved.status(), StatusCode::SEE_OTHER);
@@ -453,6 +461,55 @@ async fn profiles_render_rankings_and_period_controls(pool: PgPool) {
 // ---------------------------------------------------------------------------
 // Catalog
 // ---------------------------------------------------------------------------
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn profile_visibility_is_the_owners_choice(pool: PgPool) {
+    let app_pool = pool.clone();
+    let mut owner = Browser::new(pool, RegistrationPolicy::Open).await;
+    register(&mut owner, "listener", "").await;
+    let mut member = Browser::new(app_pool.clone(), RegistrationPolicy::Open).await;
+    register(&mut member, "neighbour", "").await;
+    let mut stranger = Browser::new(app_pool, RegistrationPolicy::Open).await;
+
+    let set = |visibility: &'static str| {
+        [
+            ("display_name", ""),
+            ("time_zone", "UTC"),
+            ("visibility", visibility),
+        ]
+    };
+    for (visibility, for_stranger, for_member) in [
+        ("members", StatusCode::NOT_FOUND, StatusCode::OK),
+        ("private", StatusCode::NOT_FOUND, StatusCode::NOT_FOUND),
+        ("public", StatusCode::OK, StatusCode::OK),
+    ] {
+        let saved = owner.post_form("/settings/profile", &set(visibility)).await;
+        assert_eq!(saved.status(), StatusCode::SEE_OTHER, "{visibility}");
+        assert_eq!(
+            stranger.get("/user/listener").await.status(),
+            for_stranger,
+            "{visibility}"
+        );
+        assert_eq!(
+            member.get("/user/listener").await.status(),
+            for_member,
+            "{visibility}"
+        );
+        assert_eq!(
+            owner.get("/user/listener").await.status(),
+            StatusCode::OK,
+            "{visibility}"
+        );
+        let report = stranger.get("/user/listener/reports/week").await.status();
+        assert_eq!(
+            report == StatusCode::NOT_FOUND,
+            for_stranger == StatusCode::NOT_FOUND,
+            "{visibility}"
+        );
+    }
+    let rejected = owner.post_form("/settings/profile", &set("everyone")).await;
+    assert_eq!(rejected.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}
 
 #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
 async fn reports_open_on_the_current_period_and_navigate(pool: PgPool) {

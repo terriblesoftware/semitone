@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        UPDATE users SET display_name = $2 WHERE id = $1\n        RETURNING id, username, email, display_name, role AS \"role: DbRole\",\n                  disabled_at, created_at, time_zone\n        ",
+  "query": "\n        UPDATE users SET disabled_at = $2 WHERE id = $1\n        RETURNING id, username, email, display_name, role AS \"role: DbRole\",\n                  disabled_at, created_at, time_zone, profile_visibility AS \"profile_visibility: DbProfileVisibility\"\n        ",
   "describe": {
     "columns": [
       {
@@ -101,19 +101,34 @@
             "name": "time_zone"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "profile_visibility: DbProfileVisibility",
+        "type_info": {
+          "Custom": {
+            "name": "profile_visibility",
+            "kind": {
+              "Enum": [
+                "public",
+                "members",
+                "private"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_visibility"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Int8",
-        {
-          "Custom": {
-            "name": "display_name",
-            "kind": {
-              "Domain": "Text"
-            }
-          }
-        }
+        "Timestamptz"
       ]
     },
     "nullable": [
@@ -124,8 +139,9 @@
       false,
       true,
       false,
+      false,
       false
     ]
   },
-  "hash": "ca048d6434818ae93134ccfd7ed3ac5f30ef25b7d6611d73d10e285bfc86c890"
+  "hash": "ec5d8d31242ef594205697d0ad37800066e2d6a8580d1ee09d3541496c9b67e6"
 }

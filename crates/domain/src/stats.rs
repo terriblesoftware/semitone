@@ -59,7 +59,7 @@ impl TimeWindow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Scope {
     User(crate::UserId),
-    /// Every active account on the instance.
+    /// Every account that shares its listening: active and not private.
     Everyone,
 }
 

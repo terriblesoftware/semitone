@@ -5,7 +5,7 @@
 //! on either side without the other fails to compile.
 
 use semitone_domain::{
-    account::Role,
+    account::{ProfileVisibility, Role},
     catalog::{Headline, PerformanceRole, Provider, WorkRole},
     connection::ConnectionStatus,
     edit::{EditSource, EntityKind, ProposalStatus},
@@ -41,6 +41,7 @@ macro_rules! mirror_enum {
 }
 
 mirror_enum!(DbRole = "user_role" <=> Role { User, Editor, Admin });
+mirror_enum!(DbProfileVisibility = "profile_visibility" <=> ProfileVisibility { Public, Members, Private });
 mirror_enum!(DbProvider = "provider" <=> Provider { Spotify, Submission, Jellyfin });
 mirror_enum!(DbHeadline = "headline" <=> Headline { Composer, Performer });
 mirror_enum!(DbWorkRole = "work_role" <=> WorkRole { Composer, Lyricist, Librettist, Arranger });

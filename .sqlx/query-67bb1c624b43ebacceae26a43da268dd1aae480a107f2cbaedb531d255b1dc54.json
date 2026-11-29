@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, username, email, display_name, role AS \"role: DbRole\",\n               disabled_at, created_at, time_zone\n        FROM users ORDER BY created_at, id\n        ",
+  "query": "\n        INSERT INTO users (username, email, password_hash, role)\n        VALUES ($1, $2, $3, $4)\n        RETURNING id, username, email, display_name, role AS \"role: DbRole\",\n                  disabled_at, created_at, time_zone, profile_visibility AS \"profile_visibility: DbProfileVisibility\"\n        ",
   "describe": {
     "columns": [
       {
@@ -101,10 +101,69 @@
             "name": "time_zone"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "profile_visibility: DbProfileVisibility",
+        "type_info": {
+          "Custom": {
+            "name": "profile_visibility",
+            "kind": {
+              "Enum": [
+                "public",
+                "members",
+                "private"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_visibility"
+          }
+        }
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        {
+          "Custom": {
+            "name": "username",
+            "kind": {
+              "Domain": "Text"
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "email_address",
+            "kind": {
+              "Domain": "Text"
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "password_hash",
+            "kind": {
+              "Domain": "Text"
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "user_role",
+            "kind": {
+              "Enum": [
+                "user",
+                "editor",
+                "admin"
+              ]
+            }
+          }
+        }
+      ]
     },
     "nullable": [
       false,
@@ -114,8 +173,9 @@
       false,
       true,
       false,
+      false,
       false
     ]
   },
-  "hash": "cf1da8f3c119ad1edfca02c8b4b8e7c763f28206ff7f98a66974e479c3101571"
+  "hash": "67bb1c624b43ebacceae26a43da268dd1aae480a107f2cbaedb531d255b1dc54"
 }

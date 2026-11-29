@@ -263,6 +263,46 @@ pub enum AccountStatus {
     Disabled { since: OffsetDateTime },
 }
 
+/// Who may see an account's profile, listening and reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ProfileVisibility {
+    /// Anyone, signed in or not.
+    #[default]
+    Public,
+    /// People signed in to this instance.
+    Members,
+    /// Only the owner (and administrators). Private listening is also left
+    /// out of every shared view, such as charts.
+    Private,
+}
+
+impl ProfileVisibility {
+    pub const ALL: [Self; 3] = [Self::Public, Self::Members, Self::Private];
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Public => "public",
+            Self::Members => "members",
+            Self::Private => "private",
+        }
+    }
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Public => "Public: anyone can see your listening",
+            Self::Members => "Members: only people signed in here",
+            Self::Private => "Private: only you",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|v| v.as_str() == name)
+    }
+}
+
 /// A registered account. Every field upholds its own invariants, so the
 /// struct is plain data; secrets (password hashes) are deliberately absent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -276,6 +316,7 @@ pub struct User {
     pub created_at: OffsetDateTime,
     /// What "today" and "this evening" mean for this user.
     pub time_zone: crate::time_zone::TimeZoneName,
+    pub visibility: ProfileVisibility,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -311,6 +352,23 @@ impl User {
             .map_or(self.username.as_str(), DisplayName::as_str)
     }
 
+    /// Whether `viewer` (`None` when signed out) may see this account's
+    /// profile, listening and reports. Owners always may; administrators may
+    /// see everything, including disabled accounts, which nobody else can.
+    #[must_use]
+    pub fn profile_visible_to(&self, viewer: Option<&User>) -> bool {
+        let viewer = viewer.filter(|v| v.is_active());
+        if viewer.is_some_and(|v| v.id == self.id || v.can(Permission::ManageUsers)) {
+            return true;
+        }
+        self.is_active()
+            && match self.visibility {
+                ProfileVisibility::Public => true,
+                ProfileVisibility::Members => viewer.is_some(),
+                ProfileVisibility::Private => false,
+            }
+    }
+
     /// Whether this account is an active admin: the accounts that must never
     /// all disappear, or nobody could manage the instance.
     #[must_use]
@@ -322,6 +380,61 @@ impl User {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn account(id: i64, role: Role, visibility: ProfileVisibility) -> User {
+        User {
+            id: UserId::from_raw(id),
+            username: Username::parse(&format!("user{id}")).unwrap(),
+            email: None,
+            display_name: None,
+            role,
+            status: AccountStatus::Active,
+            created_at: OffsetDateTime::UNIX_EPOCH,
+            time_zone: crate::time_zone::TimeZoneName::utc(),
+            visibility,
+        }
+    }
+
+    #[test]
+    fn profile_visibility_follows_the_owners_choice() {
+        use ProfileVisibility::{Members, Private, Public};
+        let member = account(2, Role::User, Public);
+        let admin = account(3, Role::Admin, Public);
+        let disabled_viewer = User {
+            status: AccountStatus::Disabled {
+                since: OffsetDateTime::UNIX_EPOCH,
+            },
+            ..account(4, Role::User, Public)
+        };
+        for (visibility, anonymous, signed_in) in [
+            (Public, true, true),
+            (Members, false, true),
+            (Private, false, false),
+        ] {
+            let owner = account(1, Role::User, visibility);
+            assert_eq!(owner.profile_visible_to(None), anonymous, "{visibility:?}");
+            assert_eq!(
+                owner.profile_visible_to(Some(&member)),
+                signed_in,
+                "{visibility:?}"
+            );
+            assert_eq!(
+                owner.profile_visible_to(Some(&disabled_viewer)),
+                anonymous,
+                "{visibility:?}"
+            );
+            assert!(owner.profile_visible_to(Some(&owner)));
+            assert!(owner.profile_visible_to(Some(&admin)));
+        }
+        let gone = User {
+            status: AccountStatus::Disabled {
+                since: OffsetDateTime::UNIX_EPOCH,
+            },
+            ..account(1, Role::User, Public)
+        };
+        assert!(!gone.profile_visible_to(None) && !gone.profile_visible_to(Some(&member)));
+        assert!(gone.profile_visible_to(Some(&admin)));
+    }
 
     #[test]
     fn username_accepts_valid_handles() {
@@ -427,6 +540,7 @@ mod tests {
             status: AccountStatus::Active,
             created_at: OffsetDateTime::UNIX_EPOCH,
             time_zone: crate::time_zone::TimeZoneName::utc(),
+            visibility: crate::account::ProfileVisibility::Public,
         };
         assert!(user.can(Permission::ManageUsers));
         user.status = AccountStatus::Disabled {

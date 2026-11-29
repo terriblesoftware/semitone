@@ -44,7 +44,7 @@ composers → works (pieces) → recordings (performances) → source tracks (Sp
 | Listening reports | Weekly/monthly/yearly **reports**: total time, a listening clock (hour × weekday heatmap), new discoveries, streaks, longest session, and the most-listened-to recording of each work |
 | Loved tracks | **Loved works and recordings** |
 | Tags | Community tags with votes (genre, era such as *Baroque*, form such as *concerto*, instrumentation) |
-| Friends / following, Taste-o-meter | Follow users, a **compatibility score** (cosine similarity of listening-time vectors per composer and work), and a friends' activity feed |
+| Friends / following, Taste-o-meter | Follow users, a **compatibility score** (cosine similarity of listening-time vectors per composer and work), shown only when you open it. **No activity feed**: following is a bookmark list, never a stream |
 | Artist wiki / bio | Composer and performer bio, dates, and image, enriched from MusicBrainz/Wikidata |
 | Scrobble editing / deleting | Users can delete or edit their own listens, or re-point a listen to another recording |
 | Import (via third parties) | Built-in importers for **Spotify Extended Streaming History**, **Last.fm**, and **ListenBrainz** |
@@ -413,7 +413,7 @@ few minutes.
 ## 7. Pages and API
 
 ### Web pages
-- `/` landing (logged out) / home feed (logged in: now playing, friends' activity)
+- `/` landing (logged out) / home (logged in: your own now playing, this week's report and search; nobody else's activity)
 - `/register`, `/login`, `/settings` (profile, privacy, timezone, connections, API tokens,
   import/export, delete account)
 - `/user/{name}`: overview (time this week, top composers/works, recent listens, now playing)
@@ -552,7 +552,14 @@ few minutes.
     groups.
 
 **Milestone 5: Social & polish**
-- Follow, feed, compatibility, loves, tags with voting
+- **Nothing is pushed to the user.** No activity feed, notifications, unread counts, infinite
+  scroll or recommendation stream. Discovery is something the user starts.
+- Browse: user-driven exploration by composer, performer, work, form or genre, instrument
+  and era. Filters and sort order are the user's, and their own listening is shown alongside
+  ("heard" or "not yet").
+- "Who listens to this" on catalog pages, showing public profiles only.
+- Follow as bookmarks (quick access to profiles and reports), compatibility on request, loves,
+  tags with voting
 - Privacy controls
 - Finamp offline history import, OIDC login, Prometheus metrics, OpenAPI docs
 

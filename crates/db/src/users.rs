@@ -2,7 +2,7 @@
 
 use semitone_domain::{
     UserId,
-    account::{AccountStatus, DisplayName, EmailAddress, Role, User, Username},
+    account::{AccountStatus, DisplayName, EmailAddress, ProfileVisibility, Role, User, Username},
     credentials::PasswordHash,
     registration::Community,
     time_zone::TimeZoneName,
@@ -11,7 +11,11 @@ use sqlx::PgExecutor;
 use thiserror::Error;
 use time::OffsetDateTime;
 
-use crate::{DbError, enums::DbRole, error::violated_constraint};
+use crate::{
+    DbError,
+    enums::{DbProfileVisibility, DbRole},
+    error::violated_constraint,
+};
 
 /// A user row exactly as stored. Never leaves this module.
 struct UserRecord {
@@ -23,6 +27,7 @@ struct UserRecord {
     disabled_at: Option<OffsetDateTime>,
     created_at: OffsetDateTime,
     time_zone: String,
+    profile_visibility: DbProfileVisibility,
 }
 
 impl TryFrom<UserRecord> for User {
@@ -53,6 +58,7 @@ impl TryFrom<UserRecord> for User {
             created_at: r.created_at,
             time_zone: TimeZoneName::parse(&r.time_zone)
                 .map_err(DbError::corrupt("user.time_zone"))?,
+            visibility: r.profile_visibility.into(),
         })
     }
 }
@@ -90,7 +96,7 @@ pub async fn insert(
         INSERT INTO users (username, email, password_hash, role)
         VALUES ($1, $2, $3, $4)
         RETURNING id, username, email, display_name, role AS "role: DbRole",
-                  disabled_at, created_at, time_zone
+                  disabled_at, created_at, time_zone, profile_visibility AS "profile_visibility: DbProfileVisibility"
         "#,
         new.username.as_str(),
         new.email.map(EmailAddress::as_str),
@@ -115,7 +121,7 @@ pub async fn find(executor: impl PgExecutor<'_>, id: UserId) -> Result<Option<Us
         UserRecord,
         r#"
         SELECT id, username, email, display_name, role AS "role: DbRole",
-               disabled_at, created_at, time_zone
+               disabled_at, created_at, time_zone, profile_visibility AS "profile_visibility: DbProfileVisibility"
         FROM users WHERE id = $1
         "#,
         id.get(),
@@ -135,7 +141,7 @@ pub async fn find_by_username(
         UserRecord,
         r#"
         SELECT id, username, email, display_name, role AS "role: DbRole",
-               disabled_at, created_at, time_zone
+               disabled_at, created_at, time_zone, profile_visibility AS "profile_visibility: DbProfileVisibility"
         FROM users WHERE lower(username) = $1
         "#,
         username.canonical(),
@@ -154,7 +160,7 @@ pub async fn find_credentials(
     let Some(row) = sqlx::query!(
         r#"
         SELECT id, username, email, display_name, role AS "role: DbRole",
-               disabled_at, created_at, time_zone, password_hash
+               disabled_at, created_at, time_zone, profile_visibility AS "profile_visibility: DbProfileVisibility", password_hash
         FROM users WHERE lower(username) = $1
         "#,
         username.canonical(),
@@ -174,6 +180,7 @@ pub async fn find_credentials(
         disabled_at: row.disabled_at,
         created_at: row.created_at,
         time_zone: row.time_zone,
+        profile_visibility: row.profile_visibility,
     })?;
     Ok(Some((user, decode_hash(row.password_hash)?)))
 }
@@ -195,7 +202,7 @@ pub async fn list(executor: impl PgExecutor<'_>) -> Result<Vec<User>, DbError> {
         UserRecord,
         r#"
         SELECT id, username, email, display_name, role AS "role: DbRole",
-               disabled_at, created_at, time_zone
+               disabled_at, created_at, time_zone, profile_visibility AS "profile_visibility: DbProfileVisibility"
         FROM users ORDER BY created_at, id
         "#,
     )
@@ -239,7 +246,7 @@ pub async fn update_role(
         r#"
         UPDATE users SET role = $2 WHERE id = $1
         RETURNING id, username, email, display_name, role AS "role: DbRole",
-                  disabled_at, created_at, time_zone
+                  disabled_at, created_at, time_zone, profile_visibility AS "profile_visibility: DbProfileVisibility"
         "#,
         id.get(),
         DbRole::from(role) as DbRole,
@@ -264,7 +271,7 @@ pub async fn update_status(
         r#"
         UPDATE users SET disabled_at = $2 WHERE id = $1
         RETURNING id, username, email, display_name, role AS "role: DbRole",
-                  disabled_at, created_at, time_zone
+                  disabled_at, created_at, time_zone, profile_visibility AS "profile_visibility: DbProfileVisibility"
         "#,
         id.get(),
         disabled_at,
@@ -285,7 +292,7 @@ pub async fn update_display_name(
         r#"
         UPDATE users SET display_name = $2 WHERE id = $1
         RETURNING id, username, email, display_name, role AS "role: DbRole",
-                  disabled_at, created_at, time_zone
+                  disabled_at, created_at, time_zone, profile_visibility AS "profile_visibility: DbProfileVisibility"
         "#,
         id.get(),
         display_name.map(DisplayName::as_str),
@@ -321,6 +328,21 @@ pub async fn update_time_zone(
         "UPDATE users SET time_zone = $2 WHERE id = $1",
         id.get(),
         time_zone.as_str()
+    )
+    .execute(executor)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
+pub async fn update_visibility(
+    executor: impl PgExecutor<'_>,
+    id: UserId,
+    visibility: ProfileVisibility,
+) -> Result<bool, DbError> {
+    let result = sqlx::query!(
+        "UPDATE users SET profile_visibility = $2 WHERE id = $1",
+        id.get(),
+        DbProfileVisibility::from(visibility) as DbProfileVisibility,
     )
     .execute(executor)
     .await?;

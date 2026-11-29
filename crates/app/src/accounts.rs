@@ -179,4 +179,13 @@ impl AccountService<'_> {
     ) -> Result<bool, InternalError> {
         Ok(users::update_time_zone(self.app.db.pool(), user.id, time_zone).await?)
     }
+
+    /// Sets who may see the user's profile and listening.
+    pub async fn update_visibility(
+        self,
+        user: &User,
+        visibility: semitone_domain::account::ProfileVisibility,
+    ) -> Result<bool, InternalError> {
+        Ok(users::update_visibility(self.app.db.pool(), user.id, visibility).await?)
+    }
 }

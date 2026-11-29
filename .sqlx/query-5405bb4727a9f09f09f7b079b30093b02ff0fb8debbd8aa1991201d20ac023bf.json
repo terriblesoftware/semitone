@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, username, email, display_name, role AS \"role: DbRole\",\n               disabled_at, created_at, time_zone\n        FROM users WHERE id = $1\n        ",
+  "query": "\n        SELECT id, username, email, display_name, role AS \"role: DbRole\",\n               disabled_at, created_at, time_zone, profile_visibility AS \"profile_visibility: DbProfileVisibility\"\n        FROM users ORDER BY created_at, id\n        ",
   "describe": {
     "columns": [
       {
@@ -101,12 +101,32 @@
             "name": "time_zone"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "profile_visibility: DbProfileVisibility",
+        "type_info": {
+          "Custom": {
+            "name": "profile_visibility",
+            "kind": {
+              "Enum": [
+                "public",
+                "members",
+                "private"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_visibility"
+          }
+        }
       }
     ],
     "parameters": {
-      "Left": [
-        "Int8"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
@@ -116,8 +136,9 @@
       false,
       true,
       false,
+      false,
       false
     ]
   },
-  "hash": "0479ecfd218a30d37bc3ad80ea7d5048c7df91c5bbb9b19f16860454f418c7c6"
+  "hash": "5405bb4727a9f09f09f7b079b30093b02ff0fb8debbd8aa1991201d20ac023bf"
 }

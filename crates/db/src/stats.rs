@@ -53,7 +53,7 @@ pub async fn totals_for(
                count(*) FILTER (WHERE scrobbled) AS "scrobbles!"
         FROM listens
         WHERE ($1::bigint IS NULL OR user_id = $1)
-          AND ($1::bigint IS NOT NULL OR user_id IN (SELECT id FROM users WHERE disabled_at IS NULL))
+          AND ($1::bigint IS NOT NULL OR user_id IN (SELECT id FROM sharing_users))
           AND ($2::timestamptz IS NULL OR started_at >= $2)
           AND ($3::timestamptz IS NULL OR started_at < $3)
         "#,
@@ -83,7 +83,7 @@ pub async fn top_artists(
         JOIN recording_headliners h ON h.recording_id = st.recording_id
         JOIN persons p ON p.id = h.person_id
         WHERE ($1::bigint IS NULL OR l.user_id = $1)
-          AND ($1::bigint IS NOT NULL OR l.user_id IN (SELECT id FROM users WHERE disabled_at IS NULL))
+          AND ($1::bigint IS NOT NULL OR l.user_id IN (SELECT id FROM sharing_users))
           AND ($2::timestamptz IS NULL OR l.started_at >= $2)
           AND ($3::timestamptz IS NULL OR l.started_at < $3)
         GROUP BY p.id
@@ -141,7 +141,7 @@ pub async fn top_works(
         JOIN work_roots wr ON wr.work_id = r.work_id
         JOIN works w ON w.id = wr.root_id
         WHERE ($1::bigint IS NULL OR l.user_id = $1)
-          AND ($1::bigint IS NOT NULL OR l.user_id IN (SELECT id FROM users WHERE disabled_at IS NULL))
+          AND ($1::bigint IS NOT NULL OR l.user_id IN (SELECT id FROM sharing_users))
           AND ($2::timestamptz IS NULL OR l.started_at >= $2)
           AND ($3::timestamptz IS NULL OR l.started_at < $3)
         GROUP BY w.id
@@ -193,7 +193,7 @@ pub async fn top_recordings(
         JOIN source_tracks st ON st.id = l.source_track_id
         JOIN recordings r ON r.id = st.recording_id
         WHERE ($1::bigint IS NULL OR l.user_id = $1)
-          AND ($1::bigint IS NOT NULL OR l.user_id IN (SELECT id FROM users WHERE disabled_at IS NULL))
+          AND ($1::bigint IS NOT NULL OR l.user_id IN (SELECT id FROM sharing_users))
           AND ($2::timestamptz IS NULL OR l.started_at >= $2)
           AND ($3::timestamptz IS NULL OR l.started_at < $3)
         GROUP BY r.id
@@ -390,13 +390,13 @@ pub async fn recordings_in_work(
     .collect()
 }
 
-/// How many active accounts listened within `window`.
+/// How many sharing accounts (active, not private) listened within `window`.
 pub async fn listeners(executor: impl PgExecutor<'_>, window: TimeWindow) -> Result<u64, DbError> {
     let count = sqlx::query_scalar!(
         r#"
         SELECT count(DISTINCT l.user_id) AS "count!"
-        FROM listens l JOIN users u ON u.id = l.user_id
-        WHERE u.disabled_at IS NULL
+        FROM listens l
+        WHERE l.user_id IN (SELECT id FROM sharing_users)
           AND ($1::timestamptz IS NULL OR l.started_at >= $1)
           AND ($2::timestamptz IS NULL OR l.started_at < $2)
         "#,

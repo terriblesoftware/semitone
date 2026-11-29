@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        UPDATE users SET role = $2 WHERE id = $1\n        RETURNING id, username, email, display_name, role AS \"role: DbRole\",\n                  disabled_at, created_at, time_zone\n        ",
+  "query": "\n        UPDATE users SET display_name = $2 WHERE id = $1\n        RETURNING id, username, email, display_name, role AS \"role: DbRole\",\n                  disabled_at, created_at, time_zone, profile_visibility AS \"profile_visibility: DbProfileVisibility\"\n        ",
   "describe": {
     "columns": [
       {
@@ -101,6 +101,28 @@
             "name": "time_zone"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "profile_visibility: DbProfileVisibility",
+        "type_info": {
+          "Custom": {
+            "name": "profile_visibility",
+            "kind": {
+              "Enum": [
+                "public",
+                "members",
+                "private"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_visibility"
+          }
+        }
       }
     ],
     "parameters": {
@@ -108,13 +130,9 @@
         "Int8",
         {
           "Custom": {
-            "name": "user_role",
+            "name": "display_name",
             "kind": {
-              "Enum": [
-                "user",
-                "editor",
-                "admin"
-              ]
+              "Domain": "Text"
             }
           }
         }
@@ -128,8 +146,9 @@
       false,
       true,
       false,
+      false,
       false
     ]
   },
-  "hash": "68b28181f1d212bb029337390fd7558fa1968b8b8bb0a16b80295dd2935883fe"
+  "hash": "1177f513e974bf9524e34d88890fd363cfb4251c364e497f38b5b58dc1ea965f"
 }

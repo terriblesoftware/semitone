@@ -15,7 +15,7 @@ use semitone_app::{
 };
 use semitone_domain::{
     ApiTokenId, JellyfinServerId,
-    account::{DisplayName, User},
+    account::{DisplayName, ProfileVisibility, User},
     connection::ConnectionStatus,
     credentials::{NewPassword, PasswordAttempt},
     listening::ImportStatus,
@@ -61,6 +61,7 @@ struct SettingsPage {
     time_zone: String,
     /// Suggestions for the time zone field.
     time_zones: Vec<String>,
+    visibilities: Vec<VisibilityOption>,
     profile_errors: FieldErrors,
     password_errors: FieldErrors,
     spotify: SpotifySection,
@@ -86,6 +87,24 @@ struct TokenView {
     name: String,
     created: String,
     last_used: Option<String>,
+}
+
+/// One choice of profile visibility.
+struct VisibilityOption {
+    value: &'static str,
+    label: &'static str,
+    selected: bool,
+}
+
+fn visibility_options(selected: ProfileVisibility) -> Vec<VisibilityOption> {
+    ProfileVisibility::ALL
+        .into_iter()
+        .map(|v| VisibilityOption {
+            value: v.as_str(),
+            label: v.label(),
+            selected: v == selected,
+        })
+        .collect()
 }
 
 /// One history import, as its owner sees it.
@@ -155,6 +174,7 @@ impl SettingsPage {
                 .unwrap_or_default(),
             time_zone: user.time_zone.to_string(),
             time_zones: TimeZoneName::all(),
+            visibilities: visibility_options(user.visibility),
             profile_errors: FieldErrors::default(),
             password_errors: FieldErrors::default(),
             spotify: SpotifySection::new(
@@ -206,6 +226,7 @@ async fn page(
 struct ProfileForm {
     display_name: String,
     time_zone: String,
+    visibility: String,
 }
 
 async fn update_profile(
@@ -222,11 +243,20 @@ async fn update_profile(
     );
 
     let time_zone = errors.check("time_zone", TimeZoneName::parse(&form.time_zone));
+    let visibility = errors.check(
+        "visibility",
+        ProfileVisibility::parse(&form.visibility).ok_or("choose who can see your profile"),
+    );
 
-    let Some((display_name, time_zone)) = errors.complete((display_name, time_zone)) else {
+    let Some((display_name, time_zone, visibility)) =
+        errors.complete((display_name, time_zone, visibility))
+    else {
         let mut page = SettingsPage::load(&app, chrome, &user).await?;
         page.display_name = form.display_name;
         page.time_zone = form.time_zone;
+        if let Some(visibility) = ProfileVisibility::parse(&form.visibility) {
+            page.visibilities = visibility_options(visibility);
+        }
         page.profile_errors = errors;
         return render_with(StatusCode::UNPROCESSABLE_ENTITY, &page);
     };
@@ -237,6 +267,7 @@ async fn update_profile(
         .await?
         .is_some()
         && accounts.update_time_zone(&user, &time_zone).await?
+        && accounts.update_visibility(&user, visibility).await?
     {
         Flash::notice("Profile saved.").set(&session).await?;
         Ok(Redirect::to("/settings").into_response())

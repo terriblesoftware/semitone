@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        INSERT INTO users (username, email, password_hash, role)\n        VALUES ($1, $2, $3, $4)\n        RETURNING id, username, email, display_name, role AS \"role: DbRole\",\n                  disabled_at, created_at, time_zone\n        ",
+  "query": "\n        UPDATE users SET role = $2 WHERE id = $1\n        RETURNING id, username, email, display_name, role AS \"role: DbRole\",\n                  disabled_at, created_at, time_zone, profile_visibility AS \"profile_visibility: DbProfileVisibility\"\n        ",
   "describe": {
     "columns": [
       {
@@ -101,34 +101,33 @@
             "name": "time_zone"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "profile_visibility: DbProfileVisibility",
+        "type_info": {
+          "Custom": {
+            "name": "profile_visibility",
+            "kind": {
+              "Enum": [
+                "public",
+                "members",
+                "private"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_visibility"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        {
-          "Custom": {
-            "name": "username",
-            "kind": {
-              "Domain": "Text"
-            }
-          }
-        },
-        {
-          "Custom": {
-            "name": "email_address",
-            "kind": {
-              "Domain": "Text"
-            }
-          }
-        },
-        {
-          "Custom": {
-            "name": "password_hash",
-            "kind": {
-              "Domain": "Text"
-            }
-          }
-        },
+        "Int8",
         {
           "Custom": {
             "name": "user_role",
@@ -151,8 +150,9 @@
       false,
       true,
       false,
+      false,
       false
     ]
   },
-  "hash": "c4d0a7892e5708049a1081c549fd4a558422b7b74424e05a9cf29655e6dd4c9a"
+  "hash": "f4cb4fe0c4f10e5dfe14da01f9c201ab3c66ad2cc4c6556ad8440aea56c08d00"
 }

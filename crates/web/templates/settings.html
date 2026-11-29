@@ -142,6 +142,16 @@
     <datalist id="time-zones">
       {%- for zone in time_zones %}<option value="{{ zone }}">{% endfor %}
     </datalist>
+    <fieldset class="choices">
+      <legend>Who can see your listening</legend>
+      {%- for option in visibilities %}
+      <label class="choice"><input type="radio" name="visibility" value="{{ option.value }}"{% if option.selected %} checked{% endif %}> {{ option.label }}</label>
+      {%- endfor %}
+      <span class="hint">Covers your profile and reports. Private listening is also left out of charts and catalog totals.</span>
+      {%- if let Some(message) = profile_errors.get("visibility") %}
+      <span class="field-error">{{ message }}</span>
+      {%- endif %}
+    </fieldset>
     <button type="submit">Save profile</button>
   </form>
 </section>

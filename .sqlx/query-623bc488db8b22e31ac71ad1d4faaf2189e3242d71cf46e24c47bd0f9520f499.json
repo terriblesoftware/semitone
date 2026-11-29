@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, username, email, display_name, role AS \"role: DbRole\",\n               disabled_at, created_at, time_zone\n        FROM users WHERE lower(username) = $1\n        ",
+  "query": "\n        SELECT id, username, email, display_name, role AS \"role: DbRole\",\n               disabled_at, created_at, time_zone, profile_visibility AS \"profile_visibility: DbProfileVisibility\", password_hash\n        FROM users WHERE lower(username) = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -101,6 +101,39 @@
             "name": "time_zone"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "profile_visibility: DbProfileVisibility",
+        "type_info": {
+          "Custom": {
+            "name": "profile_visibility",
+            "kind": {
+              "Enum": [
+                "public",
+                "members",
+                "private"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_visibility"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "password_hash",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "password_hash"
+          }
+        }
       }
     ],
     "parameters": {
@@ -116,8 +149,10 @@
       false,
       true,
       false,
+      false,
+      false,
       false
     ]
   },
-  "hash": "33727b0a873e86479e91646034fa985dce3e872351aaf93afa4fa543af21b3be"
+  "hash": "623bc488db8b22e31ac71ad1d4faaf2189e3242d71cf46e24c47bd0f9520f499"
 }

@@ -293,3 +293,7 @@ button.small-link { font-size: 0.85rem; color: var(--accent); }
 .heat-4 { background: var(--seq-4); }
 .heat-5 { background: var(--seq-5); }
 .heat-6 { background: var(--seq-6); }
+
+fieldset.choices { border: 0; padding: 0; margin: 0; display: grid; gap: 0.35rem; }
+fieldset.choices legend { font-weight: 600; margin-bottom: 0.35rem; padding: 0; }
+.choice { display: flex; align-items: center; gap: 0.5rem; font-weight: 400; }

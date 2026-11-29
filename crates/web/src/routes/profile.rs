@@ -9,7 +9,7 @@ use axum::{
 };
 use semitone_app::{App, ListeningProfile};
 use semitone_domain::{
-    account::{Permission, Role, User, Username},
+    account::{Role, User, Username},
     listening::ListeningTime,
     stats::{Metric, NowPlaying, Period, RecentListen, Totals},
     time_zone::TimeZoneName,
@@ -229,9 +229,7 @@ pub(super) async fn visible_user(
         .user_by_username(&username)
         .await?
         .ok_or(WebError::NotFound)?;
-    // Disabled accounts are hidden from everyone but admins.
-    let sees_disabled = viewer.is_some_and(|v| v.can(Permission::ManageUsers));
-    if user.is_active() || sees_disabled {
+    if user.profile_visible_to(viewer) {
         Ok(user)
     } else {
         Err(WebError::NotFound)
