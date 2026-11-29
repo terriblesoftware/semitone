@@ -454,6 +454,72 @@ async fn profiles_render_rankings_and_period_controls(pool: PgPool) {
 // Catalog
 // ---------------------------------------------------------------------------
 
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn reports_open_on_the_current_period_and_navigate(pool: PgPool) {
+    let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+    register(&mut browser, "listener", "").await;
+    assert!(
+        body(browser.get("/user/listener").await)
+            .await
+            .contains(r#"href="/user/listener/reports""#)
+    );
+
+    let today = time::OffsetDateTime::now_utc().date();
+    let week = semitone_domain::report::ReportPeriod::containing(
+        semitone_domain::report::ReportKind::Week,
+        today,
+    );
+    let current = browser.get("/user/listener/reports").await;
+    assert_eq!(current.status(), StatusCode::SEE_OTHER);
+    let location = current.headers()[header::LOCATION]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        location,
+        format!("/user/listener/reports/week/{}", week.key())
+    );
+
+    let page = body(browser.get(&location).await).await;
+    assert!(page.contains("Listening clock") && page.contains("Day by day"));
+    assert!(page.contains(&format!(
+        "/user/listener/reports/week/{}",
+        week.previous().key()
+    )));
+    assert!(
+        !page.contains(r#"rel="next""#),
+        "the current week has no later report"
+    );
+
+    let year = browser.get("/user/listener/reports/year").await;
+    let location = year.headers()[header::LOCATION]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        body(browser.get(&location).await)
+            .await
+            .contains("Month by month")
+    );
+
+    for missing in [
+        "/user/listener/reports/week/2026-11-24".to_owned(), // not a Monday
+        "/user/listener/reports/fortnight/2026-11-23".to_owned(),
+        format!("/user/listener/reports/week/{}", week.next().key()), // the future
+        "/user/nobody/reports".to_owned(),
+    ] {
+        assert_eq!(
+            browser.get(&missing).await.status(),
+            StatusCode::NOT_FOUND,
+            "{missing}"
+        );
+    }
+    let cased = browser
+        .get(&format!("/user/LISTENER/reports/week/{}", week.key()))
+        .await;
+    assert_eq!(cased.status(), StatusCode::PERMANENT_REDIRECT);
+}
+
 mod catalog_pages {
     use semitone_db::catalog;
     use semitone_domain::{

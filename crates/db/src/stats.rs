@@ -8,10 +8,12 @@ use semitone_domain::{
     PersonId, RecordingId, UserId, WorkId,
     catalog::ImageUrl,
     listening::ScrobbleCount,
-    stats::{ArtistEntry, Metric, NowPlaying, Ranked, RecentListen, TitledEntry, Totals},
+    stats::{
+        ArtistEntry, Metric, NowPlaying, Ranked, RecentListen, Scope, TimeWindow, TitledEntry,
+        Totals,
+    },
 };
 use sqlx::PgExecutor;
-use time::OffsetDateTime;
 
 use crate::{DbError, convert::listening_time};
 
@@ -25,12 +27,12 @@ impl Limit {
         Self(limit)
     }
 
-    fn get(self) -> i64 {
+    pub(crate) fn get(self) -> i64 {
         i64::from(self.0)
     }
 }
 
-fn totals(played: i64, scrobbles: i64) -> Result<Totals, DbError> {
+pub(crate) fn totals(played: i64, scrobbles: i64) -> Result<Totals, DbError> {
     Ok(Totals {
         time: listening_time(played, "stats.played")?,
         scrobbles: ScrobbleCount::new(
@@ -39,21 +41,25 @@ fn totals(played: i64, scrobbles: i64) -> Result<Totals, DbError> {
     })
 }
 
-/// Total listening for `user` since `since` (or ever).
+/// Total listening in `scope` within `window`.
 pub async fn totals_for(
     executor: impl PgExecutor<'_>,
-    user: UserId,
-    since: Option<OffsetDateTime>,
+    scope: Scope,
+    window: TimeWindow,
 ) -> Result<Totals, DbError> {
     let row = sqlx::query!(
         r#"
         SELECT coalesce(sum(played), 0)::bigint AS "played!",
                count(*) FILTER (WHERE scrobbled) AS "scrobbles!"
         FROM listens
-        WHERE user_id = $1 AND ($2::timestamptz IS NULL OR started_at >= $2)
+        WHERE ($1::bigint IS NULL OR user_id = $1)
+          AND ($1::bigint IS NOT NULL OR user_id IN (SELECT id FROM users WHERE disabled_at IS NULL))
+          AND ($2::timestamptz IS NULL OR started_at >= $2)
+          AND ($3::timestamptz IS NULL OR started_at < $3)
         "#,
-        user.get(),
-        since,
+        scope.user().map(UserId::get),
+        window.from(),
+        window.until(),
     )
     .fetch_one(executor)
     .await?;
@@ -62,8 +68,8 @@ pub async fn totals_for(
 
 pub async fn top_artists(
     executor: impl PgExecutor<'_>,
-    user: UserId,
-    since: Option<OffsetDateTime>,
+    scope: Scope,
+    window: TimeWindow,
     metric: Metric,
     limit: Limit,
 ) -> Result<Vec<Ranked<ArtistEntry>>, DbError> {
@@ -76,14 +82,18 @@ pub async fn top_artists(
         JOIN source_tracks st ON st.id = l.source_track_id
         JOIN recording_headliners h ON h.recording_id = st.recording_id
         JOIN persons p ON p.id = h.person_id
-        WHERE l.user_id = $1 AND ($2::timestamptz IS NULL OR l.started_at >= $2)
+        WHERE ($1::bigint IS NULL OR l.user_id = $1)
+          AND ($1::bigint IS NOT NULL OR l.user_id IN (SELECT id FROM users WHERE disabled_at IS NULL))
+          AND ($2::timestamptz IS NULL OR l.started_at >= $2)
+          AND ($3::timestamptz IS NULL OR l.started_at < $3)
         GROUP BY p.id
-        ORDER BY CASE WHEN $3 THEN sum(l.played) ELSE count(*) FILTER (WHERE l.scrobbled) END DESC,
+        ORDER BY CASE WHEN $4 THEN sum(l.played) ELSE count(*) FILTER (WHERE l.scrobbled) END DESC,
                  sum(l.played) DESC, p.id
-        LIMIT $4
+        LIMIT $5
         "#,
-        user.get(),
-        since,
+        scope.user().map(UserId::get),
+        window.from(),
+        window.until(),
         metric == Metric::Time,
         limit.get(),
     )
@@ -105,8 +115,8 @@ pub async fn top_artists(
 /// Whole works, each including all of its movements.
 pub async fn top_works(
     executor: impl PgExecutor<'_>,
-    user: UserId,
-    since: Option<OffsetDateTime>,
+    scope: Scope,
+    window: TimeWindow,
     metric: Metric,
     limit: Limit,
 ) -> Result<Vec<Ranked<TitledEntry<WorkId>>>, DbError> {
@@ -130,14 +140,18 @@ pub async fn top_works(
         JOIN recordings r ON r.id = st.recording_id
         JOIN work_roots wr ON wr.work_id = r.work_id
         JOIN works w ON w.id = wr.root_id
-        WHERE l.user_id = $1 AND ($2::timestamptz IS NULL OR l.started_at >= $2)
+        WHERE ($1::bigint IS NULL OR l.user_id = $1)
+          AND ($1::bigint IS NOT NULL OR l.user_id IN (SELECT id FROM users WHERE disabled_at IS NULL))
+          AND ($2::timestamptz IS NULL OR l.started_at >= $2)
+          AND ($3::timestamptz IS NULL OR l.started_at < $3)
         GROUP BY w.id
-        ORDER BY CASE WHEN $3 THEN sum(l.played) ELSE count(*) FILTER (WHERE l.scrobbled) END DESC,
+        ORDER BY CASE WHEN $4 THEN sum(l.played) ELSE count(*) FILTER (WHERE l.scrobbled) END DESC,
                  sum(l.played) DESC, w.id
-        LIMIT $4
+        LIMIT $5
         "#,
-        user.get(),
-        since,
+        scope.user().map(UserId::get),
+        window.from(),
+        window.until(),
         metric == Metric::Time,
         limit.get(),
     )
@@ -159,8 +173,8 @@ pub async fn top_works(
 
 pub async fn top_recordings(
     executor: impl PgExecutor<'_>,
-    user: UserId,
-    since: Option<OffsetDateTime>,
+    scope: Scope,
+    window: TimeWindow,
     metric: Metric,
     limit: Limit,
 ) -> Result<Vec<Ranked<TitledEntry<RecordingId>>>, DbError> {
@@ -178,14 +192,18 @@ pub async fn top_recordings(
         FROM listens l
         JOIN source_tracks st ON st.id = l.source_track_id
         JOIN recordings r ON r.id = st.recording_id
-        WHERE l.user_id = $1 AND ($2::timestamptz IS NULL OR l.started_at >= $2)
+        WHERE ($1::bigint IS NULL OR l.user_id = $1)
+          AND ($1::bigint IS NOT NULL OR l.user_id IN (SELECT id FROM users WHERE disabled_at IS NULL))
+          AND ($2::timestamptz IS NULL OR l.started_at >= $2)
+          AND ($3::timestamptz IS NULL OR l.started_at < $3)
         GROUP BY r.id
-        ORDER BY CASE WHEN $3 THEN sum(l.played) ELSE count(*) FILTER (WHERE l.scrobbled) END DESC,
+        ORDER BY CASE WHEN $4 THEN sum(l.played) ELSE count(*) FILTER (WHERE l.scrobbled) END DESC,
                  sum(l.played) DESC, r.id
-        LIMIT $4
+        LIMIT $5
         "#,
-        user.get(),
-        since,
+        scope.user().map(UserId::get),
+        window.from(),
+        window.until(),
         metric == Metric::Time,
         limit.get(),
     )

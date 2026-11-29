@@ -72,6 +72,43 @@ impl TimeZoneName {
     }
 }
 
+impl TimeZoneName {
+    fn zone(&self) -> jiff::tz::TimeZone {
+        jiff::tz::db()
+            .get(&self.0)
+            .unwrap_or(jiff::tz::TimeZone::UTC)
+    }
+
+    /// The instant `day` begins on this zone's wall clock. Where a
+    /// daylight-saving jump skips midnight, the day begins when it ends.
+    #[must_use]
+    pub fn start_of(&self, day: time::Date) -> OffsetDateTime {
+        let civil = jiff::civil::date(
+            i16::try_from(day.year()).unwrap_or(i16::MAX),
+            i8::try_from(u8::from(day.month())).unwrap_or(1),
+            i8::try_from(day.day()).unwrap_or(1),
+        );
+        let second = self.zone().to_timestamp(civil.at(0, 0, 0, 0)).map_or_else(
+            |_| day.midnight().assume_utc().unix_timestamp(),
+            jiff::Timestamp::as_second,
+        );
+        OffsetDateTime::from_unix_timestamp(second).unwrap_or(OffsetDateTime::UNIX_EPOCH)
+    }
+
+    /// Today's date on this zone's wall clock.
+    #[must_use]
+    pub fn today(&self, now: OffsetDateTime) -> time::Date {
+        let local = self.local(now);
+        time::Date::from_calendar_date(
+            i32::from(local.year),
+            time::Month::try_from(u8::try_from(local.month).unwrap_or(1))
+                .unwrap_or(time::Month::January),
+            u8::try_from(local.day).unwrap_or(1),
+        )
+        .unwrap_or_else(|_| now.date())
+    }
+}
+
 impl Default for TimeZoneName {
     fn default() -> Self {
         Self::utc()

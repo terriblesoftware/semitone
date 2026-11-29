@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT (started_at AT TIME ZONE $4::text)::date AS \"day!\",\n               sum(played)::bigint AS \"played!\",\n               count(*) FILTER (WHERE scrobbled) AS \"scrobbles!\"\n        FROM listens\n        WHERE user_id = $1\n          AND ($2::timestamptz IS NULL OR started_at >= $2)\n          AND ($3::timestamptz IS NULL OR started_at < $3)\n        GROUP BY 1\n        ORDER BY 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day!",
+        "type_info": "Date",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "played!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "scrobbles!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Timestamptz",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "0489a605c76ceba572e5e59a9d68337870b8b2e4da419066e5033ec9927f5fa6"
+}

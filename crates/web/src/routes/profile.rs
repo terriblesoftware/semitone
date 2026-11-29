@@ -10,12 +10,13 @@ use axum::{
 use semitone_app::{App, ListeningProfile};
 use semitone_domain::{
     account::{Permission, Role, User, Username},
-    listening::{ListeningTime, ScrobbleCount},
-    stats::{Metric, NowPlaying, Period, Ranked, RecentListen, TitledEntry, Totals},
+    listening::ListeningTime,
+    stats::{Metric, NowPlaying, Period, RecentListen, Totals},
     time_zone::TimeZoneName,
 };
 use serde::Deserialize;
 
+use super::ranking::{self, RankRow, rank_rows, titled};
 use crate::{
     WebState,
     auth::Viewer,
@@ -108,10 +109,10 @@ impl NowPlayingPanel {
 }
 
 /// A link that selects a period or metric, keeping the other selection.
-struct Choice {
-    href: String,
-    label: &'static str,
-    selected: bool,
+pub(super) struct Choice {
+    pub(super) href: String,
+    pub(super) label: &'static str,
+    pub(super) selected: bool,
 }
 
 struct ListeningView {
@@ -125,19 +126,6 @@ struct ListeningView {
     recent: Vec<RecentRow>,
 }
 
-struct RankRow {
-    rank: usize,
-    /// The entry's catalog page.
-    href: String,
-    title: String,
-    subtitle: String,
-    time: ListeningTime,
-    scrobbles: ScrobbleCount,
-    /// This row's value of the ranking metric, against the top row's.
-    value: u64,
-    max: u64,
-}
-
 struct RecentRow {
     title: String,
     artists: String,
@@ -145,52 +133,6 @@ struct RecentRow {
     when: String,
     played: ListeningTime,
     scrobbled: bool,
-}
-
-fn metric_value(totals: Totals, metric: Metric) -> u64 {
-    match metric {
-        Metric::Time => totals.time.as_millis(),
-        Metric::Scrobbles => totals.scrobbles.get(),
-    }
-}
-
-fn rank_rows<T>(
-    entries: Vec<Ranked<T>>,
-    metric: Metric,
-    describe: impl Fn(T) -> (String, String, String),
-) -> Vec<RankRow> {
-    let max = entries
-        .first()
-        .map_or(0, |top| metric_value(top.totals, metric))
-        .max(1);
-    (1..)
-        .zip(entries)
-        .map(|(rank, entry)| {
-            let (href, title, subtitle) = describe(entry.item);
-            RankRow {
-                rank,
-                href,
-                title,
-                subtitle,
-                time: entry.totals.time,
-                scrobbles: entry.totals.scrobbles,
-                value: metric_value(entry.totals, metric),
-                max,
-            }
-        })
-        .collect()
-}
-
-fn titled<Id: std::fmt::Display>(
-    kind: &'static str,
-) -> impl Fn(TitledEntry<Id>) -> (String, String, String) {
-    move |entry| {
-        (
-            format!("/{kind}/{}", entry.id),
-            entry.title,
-            entry.artists.join(", "),
-        )
-    }
 }
 
 impl ListeningView {
@@ -201,9 +143,7 @@ impl ListeningView {
             totals: profile.totals,
             lifetime: profile.lifetime,
             metric_is_time: metric == Metric::Time,
-            artists: rank_rows(profile.top_artists, metric, |artist| {
-                (format!("/artist/{}", artist.id), artist.name, String::new())
-            }),
+            artists: rank_rows(profile.top_artists, metric, ranking::artist),
             works: rank_rows(profile.top_works, metric, titled("work")),
             recordings: rank_rows(profile.top_recordings, metric, titled("recording")),
             recent: profile
@@ -266,7 +206,11 @@ struct ProfileQuery {
 }
 
 /// Resolves a profile URL to a user visible to `viewer`.
-async fn visible_user(app: &App, viewer: Option<&User>, handle: &str) -> Result<User, WebError> {
+pub(super) async fn visible_user(
+    app: &App,
+    viewer: Option<&User>,
+    handle: &str,
+) -> Result<User, WebError> {
     let username = Username::parse(handle).map_err(|_| WebError::NotFound)?;
     let user = app
         .accounts()

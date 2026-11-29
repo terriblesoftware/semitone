@@ -11,6 +11,68 @@ use crate::{
     listening::{ListeningTime, ScrobbleCount},
 };
 
+/// A span of time listens are counted in: those that *start* within it.
+/// Either bound may be open; when both are set, `from < until`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TimeWindow {
+    from: Option<OffsetDateTime>,
+    until: Option<OffsetDateTime>,
+}
+
+impl TimeWindow {
+    /// All of history.
+    pub const ALL: Self = Self {
+        from: None,
+        until: None,
+    };
+
+    /// `[from, until)`, if non-empty.
+    #[must_use]
+    pub fn between(from: OffsetDateTime, until: OffsetDateTime) -> Option<Self> {
+        (from < until).then_some(Self {
+            from: Some(from),
+            until: Some(until),
+        })
+    }
+
+    /// From `from` onwards.
+    #[must_use]
+    pub const fn since(from: OffsetDateTime) -> Self {
+        Self {
+            from: Some(from),
+            until: None,
+        }
+    }
+
+    #[must_use]
+    pub const fn from(self) -> Option<OffsetDateTime> {
+        self.from
+    }
+
+    #[must_use]
+    pub const fn until(self) -> Option<OffsetDateTime> {
+        self.until
+    }
+}
+
+/// Whose listening a statistic covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Scope {
+    User(crate::UserId),
+    /// Every active account on the instance.
+    Everyone,
+}
+
+impl Scope {
+    #[must_use]
+    pub const fn user(self) -> Option<crate::UserId> {
+        match self {
+            Self::User(user) => Some(user),
+            Self::Everyone => None,
+        }
+    }
+}
+
 /// A rolling window of listening history.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Period {
@@ -24,16 +86,17 @@ pub enum Period {
 impl Period {
     pub const ALL: [Self; 4] = [Self::Week, Self::Month, Self::Year, Self::AllTime];
 
-    /// The window's start, or `None` for all time.
+    /// The window this period covers: from its span before `now` onwards
+    /// (open-ended, so a client clock slightly ahead of ours loses nothing).
     #[must_use]
-    pub fn since(self, now: OffsetDateTime) -> Option<OffsetDateTime> {
+    pub fn window(self, now: OffsetDateTime) -> TimeWindow {
         let span = match self {
             Self::Week => Duration::days(7),
             Self::Month => Duration::days(30),
             Self::Year => Duration::days(365),
-            Self::AllTime => return None,
+            Self::AllTime => return TimeWindow::ALL,
         };
-        Some(now - span)
+        TimeWindow::since(now - span)
     }
 
     #[must_use]
@@ -200,7 +263,10 @@ mod tests {
     #[test]
     fn windows_end_now() {
         let now = OffsetDateTime::UNIX_EPOCH + Duration::days(1000);
-        assert_eq!(Period::Week.since(now), Some(now - Duration::days(7)));
-        assert_eq!(Period::AllTime.since(now), None);
+        assert_eq!(
+            Period::Week.window(now),
+            TimeWindow::since(now - Duration::days(7))
+        );
+        assert_eq!(Period::AllTime.window(now), TimeWindow::ALL);
     }
 }

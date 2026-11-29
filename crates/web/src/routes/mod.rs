@@ -8,6 +8,8 @@ mod curation;
 mod export;
 mod home;
 mod profile;
+mod ranking;
+mod reports;
 mod settings;
 
 use axum::{Router, extract::State, http::StatusCode, routing::get};
@@ -25,6 +27,7 @@ pub(crate) fn router() -> Router<WebState> {
         .merge(catalog::routes())
         .merge(curation::routes())
         .merge(export::routes())
+        .merge(reports::routes())
         .merge(admin::routes())
         .merge(assets::routes())
         .merge(crate::api::routes())

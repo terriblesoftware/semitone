@@ -1,0 +1,88 @@
+{% extends "layout.html" %}
+{%- import "ranking_macros.html" as rankings %}
+{% block title %}{{ public_name }} · {{ title }}{% endblock %}
+
+{% block content %}
+<section class="profile-header">
+  <div>
+    <p class="muted"><a href="/user/{{ username }}">{{ public_name }}</a> · Listening report</p>
+    <h1>{{ title }}</h1>
+  </div>
+  <nav class="report-steps" aria-label="Other periods">
+    <a class="button secondary" href="{{ previous_href }}" rel="prev">← Earlier</a>
+    {%- if let Some(next) = next_href %}
+    <a class="button secondary" href="{{ next }}" rel="next">Later →</a>
+    {%- endif %}
+  </nav>
+</section>
+
+<nav class="segmented" aria-label="Report length">
+  {%- for choice in kinds %}
+  <a href="{{ choice.href }}"{% if choice.selected %} aria-current="page"{% endif %}>{{ choice.label }}</a>
+  {%- endfor %}
+</nav>
+
+<section class="stats">
+  <div class="stat">
+    <span class="stat-value" title="{{ totals.time.exact() }}">{{ totals.time }}</span>
+    <span class="stat-label">
+      {%- match trend %}
+      {%- when Trend::Quiet %}no listening
+      {%- when Trend::Fresh %}listened (nothing the period before)
+      {%- when Trend::Up(percent) %}listened, ▲ {{ percent }}% on the period before
+      {%- when Trend::Down(percent) %}listened, ▼ {{ percent }}% on the period before
+      {%- when Trend::Same %}listened, as much as the period before
+      {%- endmatch %}
+    </span>
+  </div>
+  <div class="stat">
+    <span class="stat-value">{{ totals.scrobbles }}</span>
+    <span class="stat-label">scrobbles</span>
+  </div>
+  <div class="stat">
+    <span class="stat-value">{{ active_days }}<span class="muted"> / {{ day_count }}</span></span>
+    <span class="stat-label">days with listening</span>
+  </div>
+</section>
+
+<section class="card">
+  <h2>{% if monthly_bars %}Month by month{% else %}Day by day{% endif %}</h2>
+  <figure class="timeline">
+    <svg viewBox="0 0 720 160" role="img" aria-label="Listening time per bar; hover a bar for its value">
+      {%- for bar in timeline.bars %}
+      <path d="{{ bar.path }}"><title>{{ bar.label }}: {{ bar.time.exact() }}</title></path>
+      {%- endfor %}
+    </svg>
+    <figcaption class="timeline-axis muted"><span>{{ timeline.first }}</span><span>{{ timeline.last }}</span></figcaption>
+  </figure>
+  <p class="muted">
+    {%- if let Some((day, time)) = busiest %}Busiest day: <strong>{{ day }}</strong> ({{ time }}).{% endif %}
+    {%- if let Some(streak) = streak %} Longest streak: <strong>{{ streak }}</strong>.{% endif %}
+  </p>
+</section>
+
+<section class="card">
+  <h2>Listening clock</h2>
+  <p class="muted">When listens started, on {{ public_name }}'s local time.</p>
+  <div class="clock-scroll">
+    <table class="clock">
+      <thead><tr><th scope="col"><span class="visually-hidden">Day</span></th>
+        {%- for hour in 0..24 %}<th scope="col">{% if hour % 6 == 0 %}{{ hour }}{% endif %}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {%- for row in clock %}
+        <tr><th scope="row">{{ row.day }}</th>
+          {%- for cell in row.cells %}<td class="{{ cell.class }}" title="{{ row.day }} {{ cell.hour }}:00 – {{ cell.time.exact() }}"><span class="visually-hidden">{{ cell.time }}</span></td>{% endfor %}
+        </tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="rankings">
+  {% call rankings::ranking("Top artists", artists, "No listening in this period.", true) %}{% endcall %}
+  {% call rankings::ranking("Top works", works, "No listening in this period.", true) %}{% endcall %}
+  {% call rankings::ranking("Top recordings", recordings, "No listening in this period.", true) %}{% endcall %}
+  {% call rankings::ranking("New discoveries", discoveries, "No artists heard for the first time.", true) %}{% endcall %}
+</div>
+{% endblock %}

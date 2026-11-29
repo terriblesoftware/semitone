@@ -1,10 +1,17 @@
 //! Listening statistics for profiles.
 
-use semitone_db::stats::{self, Limit};
+use semitone_db::{
+    reports,
+    stats::{self, Limit},
+};
 use semitone_domain::{
     RecordingId, WorkId,
     account::User,
-    stats::{ArtistEntry, Metric, NowPlaying, Period, Ranked, RecentListen, TitledEntry, Totals},
+    report::{ListeningReport, ReportKind, ReportPeriod},
+    stats::{
+        ArtistEntry, Metric, NowPlaying, Period, Ranked, RecentListen, Scope, TimeWindow,
+        TitledEntry, Totals,
+    },
 };
 use time::OffsetDateTime;
 
@@ -36,13 +43,14 @@ impl StatsService<'_> {
         metric: Metric,
     ) -> Result<ListeningProfile, InternalError> {
         let db = self.app.db.pool();
-        let since = period.since(OffsetDateTime::now_utc());
+        let window = period.window(OffsetDateTime::now_utc());
+        let scope = Scope::User(user.id);
         let (totals, lifetime, top_artists, top_works, top_recordings, recent) = tokio::try_join!(
-            stats::totals_for(db, user.id, since),
-            stats::totals_for(db, user.id, None),
-            stats::top_artists(db, user.id, since, metric, TOP),
-            stats::top_works(db, user.id, since, metric, TOP),
-            stats::top_recordings(db, user.id, since, metric, TOP),
+            stats::totals_for(db, scope, window),
+            stats::totals_for(db, scope, TimeWindow::ALL),
+            stats::top_artists(db, scope, window, metric, TOP),
+            stats::top_works(db, scope, window, metric, TOP),
+            stats::top_recordings(db, scope, window, metric, TOP),
             stats::recent_listens(db, user.id, RECENT),
         )?;
         Ok(ListeningProfile {
@@ -75,3 +83,46 @@ impl StatsService<'_> {
 
 /// Listens per export page.
 const EXPORT_PAGE: u16 = 1000;
+
+impl StatsService<'_> {
+    /// `user`'s report for `period`, on their own wall clock.
+    pub async fn report(
+        self,
+        user: &User,
+        period: ReportPeriod,
+    ) -> Result<ListeningReport, InternalError> {
+        let db = self.app.db.pool();
+        let zone = &user.time_zone;
+        let (scope, window) = (Scope::User(user.id), period.window(zone));
+        let (totals, previous, top_artists, top_works, top_recordings, discoveries, days, clock) =
+            tokio::try_join!(
+                stats::totals_for(db, scope, window),
+                stats::totals_for(db, scope, period.previous().window(zone)),
+                stats::top_artists(db, scope, window, Metric::Time, TOP),
+                stats::top_works(db, scope, window, Metric::Time, TOP),
+                stats::top_recordings(db, scope, window, Metric::Time, TOP),
+                reports::discoveries(db, user.id, window, DISCOVERIES),
+                reports::daily(db, user.id, window, zone),
+                reports::clock(db, user.id, window, zone),
+            )?;
+        Ok(ListeningReport {
+            period,
+            totals,
+            previous,
+            top_artists,
+            top_works,
+            top_recordings,
+            discoveries,
+            days,
+            clock,
+        })
+    }
+
+    /// The report period of `kind` that is current for `user`.
+    #[must_use]
+    pub fn current_period(self, user: &User, kind: ReportKind) -> ReportPeriod {
+        ReportPeriod::containing(kind, user.time_zone.today(OffsetDateTime::now_utc()))
+    }
+}
+
+const DISCOVERIES: Limit = Limit::new(5);

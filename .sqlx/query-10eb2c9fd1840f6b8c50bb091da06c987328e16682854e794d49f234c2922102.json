@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT extract(isodow FROM started_at AT TIME ZONE $4::text)::int AS \"weekday!\",\n               extract(hour FROM started_at AT TIME ZONE $4::text)::int AS \"hour!\",\n               sum(played)::bigint AS \"played!\"\n        FROM listens\n        WHERE user_id = $1\n          AND ($2::timestamptz IS NULL OR started_at >= $2)\n          AND ($3::timestamptz IS NULL OR started_at < $3)\n        GROUP BY 1, 2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "weekday!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "hour!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "played!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Timestamptz",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "10eb2c9fd1840f6b8c50bb091da06c987328e16682854e794d49f234c2922102"
+}

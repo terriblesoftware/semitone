@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT p.id, p.name::text AS \"name!\",\n               sum(l.played)::bigint AS \"played!\",\n               count(*) FILTER (WHERE l.scrobbled) AS \"scrobbles!\"\n        FROM listens l\n        JOIN source_tracks st ON st.id = l.source_track_id\n        JOIN recording_headliners h ON h.recording_id = st.recording_id\n        JOIN persons p ON p.id = h.person_id\n        WHERE l.user_id = $1 AND ($2::timestamptz IS NULL OR l.started_at >= $2)\n        GROUP BY p.id\n        ORDER BY CASE WHEN $3 THEN sum(l.played) ELSE count(*) FILTER (WHERE l.scrobbled) END DESC,\n                 sum(l.played) DESC, p.id\n        LIMIT $4\n        ",
+  "query": "\n        SELECT p.id, p.name::text AS \"name!\",\n               coalesce(sum(l.played) FILTER (WHERE l.started_at >= $2), 0)::bigint AS \"played!\",\n               count(*) FILTER (WHERE l.scrobbled AND l.started_at >= $2) AS \"scrobbles!\"\n        FROM listens l\n        JOIN source_tracks st ON st.id = l.source_track_id\n        JOIN recording_headliners h ON h.recording_id = st.recording_id\n        JOIN persons p ON p.id = h.person_id\n        WHERE l.user_id = $1 AND ($3::timestamptz IS NULL OR l.started_at < $3)\n        GROUP BY p.id\n        HAVING min(l.started_at) >= $2\n        ORDER BY 3 DESC, p.id\n        LIMIT $4\n        ",
   "describe": {
     "columns": [
       {
@@ -37,7 +37,7 @@
       "Left": [
         "Int8",
         "Timestamptz",
-        "Bool",
+        "Timestamptz",
         "Int8"
       ]
     },
@@ -48,5 +48,5 @@
       null
     ]
   },
-  "hash": "6e41f803d2ab2f759db6ec7963aae19f1df2ee4b9e6283d730d6e6188ca890ca"
+  "hash": "7ac2f85d56da967517da8b4f9c5200323d227c6519834637494d2eac9aca912b"
 }

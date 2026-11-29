@@ -1,0 +1,30 @@
+{#- A ranked list of artists, works or recordings. `time_first` shows
+    listening time as the headline figure, scrobbles otherwise. #}
+{%- macro ranking(title, rows, empty, time_first) %}
+<section class="card ranking">
+  <h2>{{ title }}</h2>
+  {%- if rows.is_empty() %}
+  <p class="muted">{{ empty }}</p>
+  {%- else %}
+  <ol class="rank-list">
+    {%- for row in rows %}
+    <li>
+      <span class="rank">{{ row.rank }}</span>
+      <div class="rank-body">
+        <a class="rank-title" href="{{ row.href }}">{{ row.title }}</a>
+        {%- if !row.subtitle.is_empty() %}<span class="muted rank-subtitle">{{ row.subtitle }}</span>{% endif %}
+        <meter value="{{ row.value }}" max="{{ row.max }}"></meter>
+      </div>
+      <span class="rank-figures tabular">
+        {%- if time_first %}
+        <strong title="{{ row.time.exact() }}">{{ row.time }}</strong><span class="muted">{{ row.scrobbles }} scr.</span>
+        {%- else %}
+        <strong>{{ row.scrobbles }}</strong><span class="muted" title="{{ row.time.exact() }}">{{ row.time }}</span>
+        {%- endif %}
+      </span>
+    </li>
+    {%- endfor %}
+  </ol>
+  {%- endif %}
+</section>
+{%- endmacro %}
