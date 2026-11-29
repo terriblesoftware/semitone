@@ -198,7 +198,11 @@ async fn charts_cover_everyone_active_and_works_compare_performances(pool: PgPoo
 
     let charts = app
         .stats()
-        .charts(Period::Week, Metric::Time)
+        .charts(
+            Period::Week,
+            Metric::Time,
+            &semitone_domain::time_zone::TimeZoneName::utc(),
+        )
         .await
         .unwrap();
     assert_eq!(

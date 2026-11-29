@@ -11,7 +11,7 @@ use semitone_app::App;
 use semitone_domain::stats::{Metric, Totals};
 
 use super::{
-    profile::{Choice, ProfileQuery, choices},
+    profile::{ProfileQuery, SpanControls},
     ranking::{self, RankRow, rank_rows, titled},
 };
 use crate::{
@@ -28,12 +28,11 @@ pub(super) fn routes() -> Router<WebState> {
 #[template(path = "charts.html")]
 struct ChartsPage {
     chrome: Chrome,
-    period: &'static str,
+    period: String,
     metric_is_time: bool,
     totals: Totals,
     listeners: u64,
-    periods: Vec<Choice>,
-    metrics: Vec<Choice>,
+    controls: SpanControls,
     artists: Vec<RankRow>,
     works: Vec<RankRow>,
     recordings: Vec<RankRow>,
@@ -44,17 +43,16 @@ async fn page(
     chrome: Chrome,
     Query(query): Query<ProfileQuery>,
 ) -> Result<Response, WebError> {
-    let (period, metric) = query.selection();
-    let charts = app.stats().charts(period, metric).await?;
-    let (periods, metrics) = choices("/charts", period, metric);
+    let (span, metric) = query.selection();
+    let charts = app.stats().charts(span, metric, &chrome.time_zone).await?;
+    let controls = SpanControls::new("/charts", span, metric);
     render(&ChartsPage {
         chrome,
-        period: period.label(),
+        period: span.to_string(),
         metric_is_time: metric == Metric::Time,
         totals: charts.totals,
         listeners: charts.listeners,
-        periods,
-        metrics,
+        controls,
         artists: rank_rows(charts.top_artists, metric, ranking::artist),
         works: rank_rows(charts.top_works, metric, titled("work")),
         recordings: rank_rows(charts.top_recordings, metric, titled("recording")),

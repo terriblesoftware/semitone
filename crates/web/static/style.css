@@ -318,3 +318,8 @@ button.vote[aria-pressed="true"] { color: var(--accent); background: var(--accen
 .browse-filters { display: grid; gap: 1rem; }
 @media (max-width: 760px) { .browse { grid-template-columns: 1fr; } }
 .choice input { width: auto; margin: 0; flex: none; }
+
+.span-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; }
+.range-form { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem; margin: 0 0.75rem 1rem 0; }
+.range-form label { display: flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; }
+.range-form input { width: auto; }

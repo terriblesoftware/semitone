@@ -28,3 +28,25 @@
   {%- endif %}
 </section>
 {%- endmacro %}
+
+{#- Rolling periods, a custom range of days, and the metric. -#}
+{%- macro span_controls(c) %}
+<div class="span-controls">
+  <nav class="segmented" aria-label="Period">
+    {%- for choice in c.periods %}
+    <a href="{{ choice.href }}"{% if choice.selected %} aria-current="page"{% endif %}>{{ choice.label }}</a>
+    {%- endfor %}
+  </nav>
+  <form method="get" action="{{ c.base }}" class="range-form">
+    <input type="hidden" name="metric" value="{{ c.metric }}">
+    <label>From <input type="date" name="from" value="{{ c.from }}" required></label>
+    <label>To <input type="date" name="to" value="{{ c.to }}" required></label>
+    <button type="submit" class="secondary">Show</button>
+  </form>
+  <nav class="segmented" aria-label="Rank by">
+    {%- for choice in c.metrics %}
+    <a href="{{ choice.href }}"{% if choice.selected %} aria-current="page"{% endif %}>{{ choice.label }}</a>
+    {%- endfor %}
+  </nav>
+</div>
+{%- endmacro %}

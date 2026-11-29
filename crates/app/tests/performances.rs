@@ -94,7 +94,11 @@ async fn albums_become_performances_that_editors_curate(pool: PgPool) {
     // Each album's movements became one performance of the whole work.
     let charts = app
         .stats()
-        .charts(Period::Week, Metric::Time)
+        .charts(
+            Period::Week,
+            Metric::Time,
+            &semitone_domain::time_zone::TimeZoneName::utc(),
+        )
         .await
         .unwrap();
     // Without a known composer, each performer's track became its own

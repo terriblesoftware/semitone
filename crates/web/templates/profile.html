@@ -43,16 +43,7 @@
   </div>
 </section>
 
-<nav class="segmented" aria-label="Period">
-  {%- for choice in periods %}
-  <a href="{{ choice.href }}"{% if choice.selected %} aria-current="page"{% endif %}>{{ choice.label }}</a>
-  {%- endfor %}
-</nav>
-<nav class="segmented" aria-label="Rank by">
-  {%- for choice in metrics %}
-  <a href="{{ choice.href }}"{% if choice.selected %} aria-current="page"{% endif %}>{{ choice.label }}</a>
-  {%- endfor %}
-</nav>
+{% call rankings::span_controls(controls) %}{% endcall %}
 
 <div class="rankings">
   {% call rankings::ranking("Top artists", listening.artists, "No listening in this period.", listening.metric_is_time) %}{% endcall %}

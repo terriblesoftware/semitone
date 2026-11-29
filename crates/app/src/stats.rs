@@ -9,9 +9,10 @@ use semitone_domain::{
     account::User,
     report::{ListeningReport, ReportKind, ReportPeriod},
     stats::{
-        ArtistEntry, Metric, NowPlaying, Period, Ranked, RecentListen, Scope, TimeWindow,
+        ArtistEntry, Metric, NowPlaying, Ranked, RecentListen, Scope, Span, TimeWindow,
         TitledEntry, Totals,
     },
+    time_zone::TimeZoneName,
 };
 use time::OffsetDateTime;
 
@@ -20,7 +21,7 @@ use crate::{InternalError, StatsService};
 /// Everything a profile page shows about a user's listening.
 #[derive(Debug, Clone)]
 pub struct ListeningProfile {
-    pub period: Period,
+    pub span: Span,
     pub metric: Metric,
     /// Totals within `period`.
     pub totals: Totals,
@@ -36,14 +37,16 @@ const TOP: Limit = Limit::new(10);
 const RECENT: Limit = Limit::new(20);
 
 impl StatsService<'_> {
+    /// `user`'s listening over `span`; days are read on their own clock.
     pub async fn profile(
         self,
         user: &User,
-        period: Period,
+        span: impl Into<Span>,
         metric: Metric,
     ) -> Result<ListeningProfile, InternalError> {
         let db = self.app.db.pool();
-        let window = period.window(OffsetDateTime::now_utc());
+        let span = span.into();
+        let window = span.window(OffsetDateTime::now_utc(), &user.time_zone);
         let scope = Scope::User(user.id);
         let (totals, lifetime, top_artists, top_works, top_recordings, recent) = tokio::try_join!(
             stats::totals_for(db, scope, window),
@@ -54,7 +57,7 @@ impl StatsService<'_> {
             stats::recent_listens(db, user.id, RECENT),
         )?;
         Ok(ListeningProfile {
-            period,
+            span,
             metric,
             totals,
             lifetime,
@@ -145,7 +148,7 @@ impl StatsService<'_> {
 /// What everyone on the instance has been listening to.
 #[derive(Debug, Clone)]
 pub struct Charts {
-    pub period: Period,
+    pub span: Span,
     pub metric: Metric,
     pub totals: Totals,
     /// Accounts that listened in the period.
@@ -158,9 +161,16 @@ pub struct Charts {
 const CHART: Limit = Limit::new(25);
 
 impl StatsService<'_> {
-    pub async fn charts(self, period: Period, metric: Metric) -> Result<Charts, InternalError> {
+    /// Everyone's listening over `span`, with days read on `zone`'s clock.
+    pub async fn charts(
+        self,
+        span: impl Into<Span>,
+        metric: Metric,
+        zone: &TimeZoneName,
+    ) -> Result<Charts, InternalError> {
         let db = self.app.db.pool();
-        let window = period.window(OffsetDateTime::now_utc());
+        let span = span.into();
+        let window = span.window(OffsetDateTime::now_utc(), zone);
         let scope = Scope::Everyone;
         let (totals, listeners, top_artists, top_works, top_recordings) = tokio::try_join!(
             stats::totals_for(db, scope, window),
@@ -170,7 +180,7 @@ impl StatsService<'_> {
             stats::top_recordings(db, scope, window, metric, CHART),
         )?;
         Ok(Charts {
-            period,
+            span,
             metric,
             totals,
             listeners,

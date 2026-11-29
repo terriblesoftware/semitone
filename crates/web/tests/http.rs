@@ -1266,6 +1266,55 @@ mod listenbrainz_api {
     }
 
     #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn profiles_and_charts_cover_chosen_days(pool: PgPool) {
+        let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+        register(&mut browser, "listener", "").await;
+        browser
+            .post_form("/settings/tokens", &[("name", "test")])
+            .await;
+        let settings = body(browser.get("/settings").await).await;
+        let start = settings.find("smt_").unwrap();
+        let token = settings[start..start + 47].to_owned();
+        // 2023-11-14 and 2023-11-20 (UTC).
+        let listens = json!({ "listen_type": "import", "payload": [
+            { "listened_at": 1_700_000_000, "track_metadata": { "artist_name": "Glenn Gould", "track_name": "Aria",
+              "additional_info": { "duration_ms": 180_000 } } },
+            { "listened_at": 1_700_500_000, "track_metadata": { "artist_name": "Hilary Hahn", "track_name": "Chaconne",
+              "additional_info": { "duration_ms": 900_000 } } } ]});
+        api(
+            &mut browser,
+            "POST",
+            "/1/submit-listens",
+            Some(&token),
+            listens,
+        )
+        .await;
+
+        let day = body(
+            browser
+                .get("/user/listener?from=2023-11-14&to=2023-11-14&metric=time")
+                .await,
+        )
+        .await;
+        assert!(
+            day.contains(">Glenn Gould</a>") && !day.contains(">Hilary Hahn</a>"),
+            "only the chosen day"
+        );
+        assert!(day.contains(r#"name="from" value="2023-11-14""#));
+        assert!(
+            day.contains(
+                "href=\"/user/listener?from=2023-11-14&#38;to=2023-11-14&#38;metric=scrobbles\""
+            ),
+            "metric links keep the days"
+        );
+        let week = body(browser.get("/charts?from=2023-11-13&to=2023-11-21").await).await;
+        assert!(week.contains(">Hilary Hahn<") && week.contains(">Glenn Gould<"));
+        // A reversed range is not a range: the rolling default applies.
+        let reversed = body(browser.get("/charts?from=2023-11-21&to=2023-11-13").await).await;
+        assert!(reversed.contains(r#"aria-current="page">Last 30 days</a>"#));
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
     async fn requests_without_a_valid_token_are_refused(pool: PgPool) {
         let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
         let body = json!({ "listen_type": "playing_now", "payload": [] });

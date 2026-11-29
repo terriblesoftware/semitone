@@ -12,7 +12,7 @@ use semitone_domain::{
     account::{Role, User, Username},
     listening::ListeningTime,
     love::{LoveTarget, Loved},
-    stats::{Metric, NowPlaying, Period, RecentListen, Totals},
+    stats::{DateRange, Metric, NowPlaying, Period, RecentListen, Span, Totals},
     time_zone::TimeZoneName,
 };
 use serde::Deserialize;
@@ -47,8 +47,7 @@ struct ProfilePage {
     is_own: bool,
     now_playing: NowPlayingPanel,
     listening: ListeningView,
-    periods: Vec<Choice>,
-    metrics: Vec<Choice>,
+    controls: SpanControls,
     loved: Vec<LovedRow>,
     /// The bookmark toggle, for a signed-in viewer on someone else's profile.
     bookmark: Option<BookmarkButton>,
@@ -145,7 +144,7 @@ pub(super) struct Choice {
 }
 
 struct ListeningView {
-    period: &'static str,
+    period: String,
     totals: Totals,
     lifetime: Totals,
     metric_is_time: bool,
@@ -168,7 +167,7 @@ impl ListeningView {
     fn new(profile: ListeningProfile, zone: &TimeZoneName) -> Self {
         let metric = profile.metric;
         Self {
-            period: profile.period.label(),
+            period: profile.span.to_string(),
             totals: profile.totals,
             lifetime: profile.lifetime,
             metric_is_time: metric == Metric::Time,
@@ -197,32 +196,55 @@ impl RecentRow {
     }
 }
 
-/// Period and metric switchers for a ranking page at `base`.
-pub(super) fn choices(base: &str, period: Period, metric: Metric) -> (Vec<Choice>, Vec<Choice>) {
-    let href = |period: Period, metric: Metric| {
-        format!(
-            "{base}?period={}&metric={}",
-            period.as_str(),
-            metric.as_str()
-        )
-    };
-    let periods = Period::ALL
-        .into_iter()
-        .map(|p| Choice {
-            href: href(p, metric),
-            label: p.label(),
-            selected: p == period,
-        })
-        .collect();
-    let metrics = Metric::ALL
-        .into_iter()
-        .map(|m| Choice {
-            href: href(period, m),
-            label: m.label(),
-            selected: m == metric,
-        })
-        .collect();
-    (periods, metrics)
+/// The span and metric controls of a ranking page at `base`: rolling
+/// periods, a custom range of days, and the metric, each link keeping the
+/// other choices.
+pub(super) struct SpanControls {
+    pub(super) base: String,
+    pub(super) periods: Vec<Choice>,
+    pub(super) metrics: Vec<Choice>,
+    pub(super) metric: &'static str,
+    /// The custom range's ends (`YYYY-MM-DD`), blank for a rolling period.
+    pub(super) from: String,
+    pub(super) to: String,
+}
+
+impl SpanControls {
+    pub(super) fn new(base: &str, span: Span, metric: Metric) -> Self {
+        let span_query = |span: Span| match span {
+            Span::Rolling(period) => format!("period={}", period.as_str()),
+            Span::Days(range) => format!("from={}&to={}", range.first(), range.last()),
+        };
+        let href = |span: Span, metric: Metric| {
+            format!("{base}?{}&metric={}", span_query(span), metric.as_str())
+        };
+        let (from, to) = match span {
+            Span::Days(range) => (range.first().to_string(), range.last().to_string()),
+            Span::Rolling(_) => (String::new(), String::new()),
+        };
+        Self {
+            base: base.to_owned(),
+            periods: Period::ALL
+                .into_iter()
+                .map(|p| Choice {
+                    href: href(Span::Rolling(p), metric),
+                    label: p.label(),
+                    selected: span.rolling() == Some(p),
+                })
+                .collect(),
+            metrics: Metric::ALL
+                .into_iter()
+                .map(|m| Choice {
+                    href: href(span, m),
+                    label: m.label(),
+                    selected: m == metric,
+                })
+                .collect(),
+            metric: metric.as_str(),
+            from,
+            to,
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -231,16 +253,27 @@ pub(super) fn choices(base: &str, period: Period, metric: Metric) -> (Vec<Choice
 
 #[derive(Deserialize)]
 pub(super) struct ProfileQuery {
-    pub(super) period: Option<String>,
-    pub(super) metric: Option<String>,
+    period: Option<String>,
+    metric: Option<String>,
+    from: Option<String>,
+    to: Option<String>,
 }
 
 impl ProfileQuery {
-    /// The requested period and metric; unknown values fall back to
-    /// defaults rather than erroring.
-    pub(super) fn selection(self) -> (Period, Metric) {
+    /// The requested span and metric: a valid `from`–`to` range of days,
+    /// else the rolling period. Unknown values fall back to defaults rather
+    /// than erroring.
+    pub(super) fn selection(self) -> (Span, Metric) {
+        let range = self
+            .from
+            .zip(self.to)
+            .and_then(|(from, to)| DateRange::parse(&from, &to));
+        let span = range.map_or_else(
+            || Span::Rolling(self.period.and_then(|p| p.parse().ok()).unwrap_or_default()),
+            Span::Days,
+        );
         (
-            self.period.and_then(|p| p.parse().ok()).unwrap_or_default(),
+            span,
             self.metric.and_then(|m| m.parse().ok()).unwrap_or_default(),
         )
     }
@@ -277,14 +310,14 @@ async fn page(
         return Ok(Redirect::permanent(&format!("/user/{}", user.username)).into_response());
     }
 
-    let (period, metric) = query.selection();
+    let (span, metric) = query.selection();
     let (listening, now, loved) = tokio::try_join!(
-        app.stats().profile(&user, period, metric),
+        app.stats().profile(&user, span, metric),
         app.stats().now_playing(&user),
         app.loves().loved_by(&user),
     )?;
     let bookmark = BookmarkButton::for_viewer(&app, viewer.as_ref(), &user).await?;
-    let (periods, metrics) = choices(&format!("/user/{}", user.username), period, metric);
+    let controls = SpanControls::new(&format!("/user/{}", user.username), span, metric);
 
     let chrome = Chrome::for_viewer(viewer.as_ref());
     render(&ProfilePage {
@@ -295,8 +328,7 @@ async fn page(
         now_playing: NowPlayingPanel::new(&user, now),
         loved: loved.into_iter().map(LovedRow::new).collect(),
         bookmark,
-        periods,
-        metrics,
+        controls,
     })
 }
 

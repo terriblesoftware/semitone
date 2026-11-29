@@ -80,7 +80,11 @@ async fn browsing_and_listeners(pool: PgPool) {
 
     let works = app
         .stats()
-        .charts(Period::Week, Metric::Time)
+        .charts(
+            Period::Week,
+            Metric::Time,
+            &semitone_domain::time_zone::TimeZoneName::utc(),
+        )
         .await
         .unwrap()
         .top_works;
@@ -177,7 +181,11 @@ async fn browsing_and_listeners(pool: PgPool) {
     // Composer filter: only works credited to that composer.
     let beethoven = app
         .stats()
-        .charts(Period::Week, Metric::Time)
+        .charts(
+            Period::Week,
+            Metric::Time,
+            &semitone_domain::time_zone::TimeZoneName::utc(),
+        )
         .await
         .unwrap()
         .top_artists;
