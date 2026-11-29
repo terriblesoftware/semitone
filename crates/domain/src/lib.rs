@@ -1,0 +1,16 @@
+//! Semitone's core domain model.
+//!
+//! Every type in this crate upholds its own invariants: a value that exists is
+//! a valid value. Fallible constructors (`parse`, `new`) are the only way in,
+//! so the rest of the system never re-validates. This crate is pure: no I/O,
+//! no async, no persistence concerns.
+
+mod id;
+
+pub mod account;
+pub mod credentials;
+pub mod invite;
+pub mod listening;
+pub mod registration;
+
+pub use id::UserId;

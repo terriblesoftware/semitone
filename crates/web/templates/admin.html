@@ -1,0 +1,72 @@
+{% extends "layout.html" %}
+{% block title %}Admin{% endblock %}
+{% block content %}
+<h1>Administration</h1>
+{%- if let Some(notice) = notice %}
+<p class="alert" role="alert">{{ notice }}</p>
+{%- endif %}
+
+<section class="card">
+  <h2>Users</h2>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th>User</th><th>Role</th><th>Status</th><th>Joined</th><th><span class="sr-only">Actions</span></th></tr>
+      </thead>
+      <tbody>
+        {%- for row in users %}
+        {% include "admin_user_row.html" %}
+        {%- endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card" id="invites">
+  <h2>Invites</h2>
+  <form method="post" action="/admin/invites" class="inline-form">
+    <label>Expires after
+      <select name="lifetime">
+        {%- for lifetime in lifetimes %}
+        <option value="{{ lifetime.value }}"{% if lifetime.selected %} selected{% endif %}>{{ lifetime.label }}</option>
+        {%- endfor %}
+      </select>
+    </label>
+    <button type="submit">Create invite</button>
+  </form>
+  {%- if invites.is_empty() %}
+  <p class="muted">No invites yet.</p>
+  {%- else %}
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th>Link</th><th>Status</th><th>Created</th><th>Expires</th><th><span class="sr-only">Actions</span></th></tr>
+      </thead>
+      <tbody>
+        {%- for invite in invites %}
+        <tr>
+          <td>
+            {%- if invite.available %}
+            <input class="copy" value="{{ invite.link }}" readonly aria-label="Invite link">
+            {%- else %}
+            <code class="muted">{{ invite.code }}</code>
+            {%- endif %}
+          </td>
+          <td>{{ invite.status }}</td>
+          <td>{{ invite.created }}</td>
+          <td>{% if let Some(expires) = invite.expires %}{{ expires }}{% else %}Never{% endif %}</td>
+          <td class="actions">
+            {%- if invite.available %}
+            <form method="post" action="/admin/invites/{{ invite.code }}/revoke">
+              <button type="submit" class="small danger">Revoke</button>
+            </form>
+            {%- endif %}
+          </td>
+        </tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+  </div>
+  {%- endif %}
+</section>
+{% endblock %}

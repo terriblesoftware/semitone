@@ -1,0 +1,283 @@
+//! End-to-end HTTP tests: the full router, middleware and a real database.
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Request, Response, StatusCode, header},
+};
+use semitone_app::{App, Settings};
+use semitone_db::Database;
+use semitone_domain::registration::RegistrationPolicy;
+use semitone_web::{PublicUrl, Web, WebConfig};
+use sqlx::PgPool;
+use tower::ServiceExt as _;
+
+const ORIGIN: &str = "http://semitone.test";
+
+/// A minimal browser: remembers its session cookie and sends same-origin
+/// Fetch Metadata like a real browser submitting the site's own forms.
+struct Browser {
+    router: Router,
+    cookie: Option<String>,
+}
+
+impl Browser {
+    async fn new(pool: PgPool, registration: RegistrationPolicy) -> Self {
+        let app = App::new(Database::from_pool(pool), Settings { registration }).unwrap();
+        let config = WebConfig {
+            public_url: PublicUrl::parse(ORIGIN).unwrap(),
+        };
+        Self {
+            router: Web::new(app, config).await.unwrap().router,
+            cookie: None,
+        }
+    }
+
+    async fn send(&mut self, request: Request<Body>) -> Response<Body> {
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        if let Some(set_cookie) = response.headers().get(header::SET_COOKIE) {
+            let pair = set_cookie
+                .to_str()
+                .unwrap()
+                .split(';')
+                .next()
+                .unwrap()
+                .to_owned();
+            self.cookie = Some(pair);
+        }
+        response
+    }
+
+    fn request(&self, method: &str, path: &str) -> axum::http::request::Builder {
+        let mut builder = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::HOST, "semitone.test");
+        if let Some(cookie) = &self.cookie {
+            builder = builder.header(header::COOKIE, cookie);
+        }
+        builder
+    }
+
+    async fn get(&mut self, path: &str) -> Response<Body> {
+        let request = self.request("GET", path).body(Body::empty()).unwrap();
+        self.send(request).await
+    }
+
+    async fn post_form(&mut self, path: &str, fields: &[(&str, &str)]) -> Response<Body> {
+        let request = self
+            .request("POST", path)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header("sec-fetch-site", "same-origin")
+            .header(header::ORIGIN, ORIGIN)
+            .body(Body::from(serde_urlencoded::to_string(fields).unwrap()))
+            .unwrap();
+        self.send(request).await
+    }
+}
+
+async fn body(response: Response<Body>) -> String {
+    String::from_utf8(
+        to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap()
+}
+
+fn location(response: &Response<Body>) -> &str {
+    response.headers()[header::LOCATION].to_str().unwrap()
+}
+
+async fn register(browser: &mut Browser, username: &str, invite: &str) -> Response<Body> {
+    browser
+        .post_form(
+            "/register",
+            &[
+                ("username", username),
+                ("email", ""),
+                ("password", "correct horse battery"),
+                ("password_confirm", "correct horse battery"),
+                ("invite", invite),
+            ],
+        )
+        .await
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn founder_registers_and_reaches_admin(pool: PgPool) {
+    let mut browser = Browser::new(pool, RegistrationPolicy::InviteOnly).await;
+
+    let page = body(browser.get("/register").await).await;
+    assert!(page.contains("becomes its <strong>administrator</strong>"));
+
+    let response = register(&mut browser, "Founder", "").await;
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert_eq!(location(&response), "/user/Founder");
+
+    let admin = browser.get("/admin").await;
+    assert_eq!(admin.status(), StatusCode::OK);
+    let admin = body(admin).await;
+    assert!(admin.contains("@Founder"));
+    assert!(admin.contains("Create invite"));
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn invite_flow_end_to_end(pool: PgPool) {
+    let mut admin = Browser::new(pool.clone(), RegistrationPolicy::InviteOnly).await;
+    register(&mut admin, "founder", "").await;
+
+    let response = admin
+        .post_form("/admin/invites", &[("lifetime", "7d")])
+        .await;
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    let page = body(admin.get("/admin").await).await;
+    let link_start = page
+        .find("http://semitone.test/register?invite=")
+        .expect("invite link");
+    let code = &page[link_start..][37..69];
+
+    let mut guest = Browser::new(pool, RegistrationPolicy::InviteOnly).await;
+    let rejected = register(&mut guest, "guest", "").await;
+    assert_eq!(rejected.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(body(rejected).await.contains("An invite is required"));
+
+    let accepted = register(&mut guest, "guest", code).await;
+    assert_eq!(accepted.status(), StatusCode::SEE_OTHER, "code {code:?}");
+    assert_eq!(guest.get("/admin").await.status(), StatusCode::FORBIDDEN);
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn form_errors_are_reported_per_field(pool: PgPool) {
+    let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+    let response = browser
+        .post_form(
+            "/register",
+            &[
+                ("username", "x"),
+                ("email", "not-an-email"),
+                ("password", "short"),
+                ("password_confirm", "different"),
+                ("invite", ""),
+            ],
+        )
+        .await;
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let page = body(response).await;
+    for message in [
+        "Must be between 2 and 32 characters",
+        "Is not a valid email address",
+        "Must be at least 8 characters",
+        "Passwords do not match",
+    ] {
+        assert!(page.contains(message), "missing {message:?}");
+    }
+    // The submitted username is preserved; the password never is.
+    assert!(page.contains(r#"value="x""#));
+    assert!(!page.contains("short"));
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn sign_in_redirects_back_and_sign_out_ends_the_session(pool: PgPool) {
+    let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+    register(&mut browser, "listener", "").await;
+    browser.post_form("/logout", &[]).await;
+
+    let protected = browser.get("/settings").await;
+    assert_eq!(protected.status(), StatusCode::SEE_OTHER);
+    assert_eq!(location(&protected), "/login?next=%2Fsettings");
+
+    let wrong = browser
+        .post_form(
+            "/login",
+            &[
+                ("login", "listener"),
+                ("password", "nope"),
+                ("next", "/settings"),
+            ],
+        )
+        .await;
+    assert_eq!(wrong.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+    let right = browser
+        .post_form(
+            "/login",
+            &[
+                ("login", "listener"),
+                ("password", "correct horse battery"),
+                ("next", "/settings"),
+            ],
+        )
+        .await;
+    assert_eq!(location(&right), "/settings");
+    assert_eq!(browser.get("/settings").await.status(), StatusCode::OK);
+
+    // Open redirects are refused.
+    browser.post_form("/logout", &[]).await;
+    let evil = browser
+        .post_form(
+            "/login",
+            &[
+                ("login", "listener"),
+                ("password", "correct horse battery"),
+                ("next", "//evil.example"),
+            ],
+        )
+        .await;
+    assert_eq!(location(&evil), "/");
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn cross_site_posts_are_rejected(pool: PgPool) {
+    let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+    let request = browser
+        .request("POST", "/register")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header("sec-fetch-site", "cross-site")
+        .header(header::ORIGIN, "https://evil.example")
+        .body(Body::from(
+            "username=mallory&password=xxxxxxxx&password_confirm=xxxxxxxx",
+        ))
+        .unwrap();
+    assert_eq!(browser.send(request).await.status(), StatusCode::FORBIDDEN);
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn pages_carry_security_headers_and_anonymous_visits_store_no_session(pool: PgPool) {
+    let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+    let response = browser.get("/").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let headers = response.headers();
+    assert!(
+        headers[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap()
+            .contains("default-src 'self'")
+    );
+    assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert_eq!(headers[header::X_FRAME_OPTIONS], "DENY");
+    assert!(headers.get(header::SET_COOKIE).is_none());
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn profiles_have_one_canonical_url(pool: PgPool) {
+    let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+    register(&mut browser, "ClaraSchumann", "").await;
+
+    let page = body(browser.get("/user/ClaraSchumann").await).await;
+    assert!(page.contains("0:00"), "listening time is shown");
+
+    let other_casing = browser.get("/user/claraschumann").await;
+    assert_eq!(other_casing.status(), StatusCode::PERMANENT_REDIRECT);
+    assert_eq!(location(&other_casing), "/user/ClaraSchumann");
+
+    assert_eq!(
+        browser.get("/user/nobody").await.status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        browser.get("/user/not%20valid").await.status(),
+        StatusCode::NOT_FOUND
+    );
+}

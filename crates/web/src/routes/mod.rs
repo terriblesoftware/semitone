@@ -1,0 +1,38 @@
+//! Route table. Each module owns the routes for one area of the site.
+
+mod account;
+mod admin;
+mod home;
+mod profile;
+mod settings;
+
+use axum::{Router, extract::State, http::StatusCode, routing::get};
+use semitone_app::App;
+
+use crate::{WebState, assets, error::WebError};
+
+pub(crate) fn router() -> Router<WebState> {
+    Router::new()
+        .merge(home::routes())
+        .merge(account::routes())
+        .merge(profile::routes())
+        .merge(settings::routes())
+        .merge(admin::routes())
+        .merge(assets::routes())
+        .route("/healthz", get(health))
+        .fallback(not_found)
+}
+
+async fn health(State(app): State<App>) -> StatusCode {
+    match app.health().await {
+        Ok(()) => StatusCode::OK,
+        Err(err) => {
+            tracing::warn!(error = %err, "health check failed");
+            StatusCode::SERVICE_UNAVAILABLE
+        }
+    }
+}
+
+async fn not_found() -> WebError {
+    WebError::NotFound
+}

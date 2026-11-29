@@ -1,0 +1,5 @@
+/target
+/.dev
+/result
+.env
+.direnv

@@ -1,0 +1,59 @@
+{% extends "layout.html" %}
+{% block title %}Register{% endblock %}
+
+{%- macro field_error(name) %}
+{%- if let Some(message) = errors.get(name) %}
+<span class="field-error">{{ message }}</span>
+{%- endif %}
+{%- endmacro %}
+
+{% block content %}
+<section class="card narrow">
+  <h1>Create an account</h1>
+  {%- match outlook %}
+  {%- when RegistrationOutlook::Closed %}
+  <p>Registration on this instance is closed.</p>
+  {%- when _ %}
+  {%- if let RegistrationOutlook::Founder = outlook %}
+  <p class="notice">This instance has no accounts yet. The account you create now
+     becomes its <strong>administrator</strong>.</p>
+  {%- endif %}
+  {%- if let Some(message) = errors.get("form") %}
+  <p class="alert" role="alert">{{ message }}</p>
+  {%- endif %}
+  <form method="post" action="/register" class="form" novalidate>
+    <label>Username
+      <input name="username" value="{{ values.username }}" autocomplete="username"
+             autocapitalize="none" spellcheck="false" minlength="2" maxlength="32"
+             pattern="[A-Za-z0-9_\-]+" required autofocus>
+      <span class="hint">2–32 letters, digits, <code>_</code> or <code>-</code>. Shown in your profile URL.</span>
+      {% call field_error("username") %}{% endcall %}
+    </label>
+    <label>Email <span class="optional">optional</span>
+      <input type="email" name="email" value="{{ values.email }}" autocomplete="email">
+      {% call field_error("email") %}{% endcall %}
+    </label>
+    <label>Password
+      <input type="password" name="password" autocomplete="new-password" minlength="8" required>
+      <span class="hint">At least 8 characters.</span>
+      {% call field_error("password") %}{% endcall %}
+    </label>
+    <label>Confirm password
+      <input type="password" name="password_confirm" autocomplete="new-password" required>
+      {% call field_error("password_confirm") %}{% endcall %}
+    </label>
+    {%- match outlook %}
+    {%- when RegistrationOutlook::InviteOnly %}
+    <label>Invite code
+      <input name="invite" value="{{ values.invite }}" autocomplete="off" spellcheck="false" required>
+      {% call field_error("invite") %}{% endcall %}
+    </label>
+    {%- when _ %}
+    <input type="hidden" name="invite" value="{{ values.invite }}">
+    {%- endmatch %}
+    <button type="submit">Create account</button>
+  </form>
+  {%- endmatch %}
+  <p class="muted">Already have an account? <a href="/login">Sign in</a>.</p>
+</section>
+{% endblock %}

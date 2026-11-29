@@ -1,0 +1,28 @@
+[package]
+name = "semitone-server"
+description = "The Semitone server binary: configuration, wiring, and lifecycle."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "semitone"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+figment.workspace = true
+semitone-app.workspace = true
+semitone-db.workspace = true
+semitone-domain.workspace = true
+semitone-web.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["net"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

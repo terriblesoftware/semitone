@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  {#- htmx must not inject inline styles or evaluate code: the CSP forbids both. #}
+  <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false}'>
+  <title>{% block title %}{% endblock %} · Semitone</title>
+  <link rel="stylesheet" href="/static/style.css?v={{ chrome.asset_version }}">
+  <script src="/static/htmx.min.js?v={{ chrome.asset_version }}" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <nav class="nav">
+      <a class="brand" href="/">Semitone</a>
+      <div class="nav-links">
+        {%- if let Some(viewer) = chrome.viewer %}
+        <a href="/user/{{ viewer.username }}">{{ viewer.username }}</a>
+        {%- if viewer.is_admin %}
+        <a href="/admin">Admin</a>
+        {%- endif %}
+        <a href="/settings">Settings</a>
+        <form method="post" action="/logout" class="inline">
+          <button type="submit" class="link">Sign out</button>
+        </form>
+        {%- else %}
+        <a href="/login">Sign in</a>
+        <a class="button" href="/register">Register</a>
+        {%- endif %}
+      </div>
+    </nav>
+  </header>
+  <main class="page">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

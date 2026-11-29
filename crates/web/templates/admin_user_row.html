@@ -1,0 +1,43 @@
+<tr id="user-{{ row.id }}">
+  <td>
+    <a href="/user/{{ row.username }}">{{ row.public_name }}</a>
+    <span class="muted">@{{ row.username }}</span>
+    {%- if row.is_self %} <span class="badge">you</span>{% endif %}
+    {%- if let Some(error) = row.error %}
+    <span class="field-error" role="alert">{{ error }}</span>
+    {%- endif %}
+  </td>
+  <td>
+    <form method="post" action="/admin/users/{{ row.id }}/role" class="row-form"
+          hx-post="/admin/users/{{ row.id }}/role" hx-trigger="change" hx-target="closest tr" hx-swap="outerHTML">
+      <select name="role" aria-label="Role of {{ row.username }}">
+        {%- for role in row.roles %}
+        <option value="{{ role.value }}"{% if role.selected %} selected{% endif %}>{{ role.label }}</option>
+        {%- endfor %}
+      </select>
+      <noscript><button type="submit" class="small">Save</button></noscript>
+    </form>
+  </td>
+  <td>
+    {%- if row.active %}
+    <span class="badge ok">Active</span>
+    {%- else %}
+    <span class="badge danger">Disabled</span>
+    {%- endif %}
+  </td>
+  <td>{{ row.joined }}</td>
+  <td class="actions">
+    {%- if !row.is_self %}
+    <form method="post" action="/admin/users/{{ row.id }}/status"
+          hx-post="/admin/users/{{ row.id }}/status" hx-target="closest tr" hx-swap="outerHTML">
+      {%- if row.active %}
+      <input type="hidden" name="action" value="disable">
+      <button type="submit" class="small danger">Disable</button>
+      {%- else %}
+      <input type="hidden" name="action" value="enable">
+      <button type="submit" class="small secondary">Enable</button>
+      {%- endif %}
+    </form>
+    {%- endif %}
+  </td>
+</tr>

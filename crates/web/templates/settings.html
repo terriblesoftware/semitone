@@ -1,0 +1,52 @@
+{% extends "layout.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+{%- if let Some(notice) = notice %}
+<p class="notice" role="status">{{ notice }}</p>
+{%- endif %}
+
+<section class="card">
+  <h2>Profile</h2>
+  <form method="post" action="/settings/profile" class="form">
+    <label>Username
+      <input value="{{ username }}" disabled>
+      <span class="hint">Usernames cannot be changed.</span>
+    </label>
+    <label>Display name <span class="optional">optional</span>
+      <input name="display_name" value="{{ display_name }}" maxlength="64">
+      <span class="hint">Shown instead of your username. Leave blank to use your username.</span>
+      {%- if let Some(message) = profile_errors.get("display_name") %}
+      <span class="field-error">{{ message }}</span>
+      {%- endif %}
+    </label>
+    <button type="submit">Save profile</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Password</h2>
+  <form method="post" action="/settings/password" class="form">
+    <input type="text" name="username" value="{{ username }}" autocomplete="username" hidden>
+    <label>Current password
+      <input type="password" name="current_password" autocomplete="current-password" required>
+      {%- if let Some(message) = password_errors.get("current_password") %}
+      <span class="field-error">{{ message }}</span>
+      {%- endif %}
+    </label>
+    <label>New password
+      <input type="password" name="new_password" autocomplete="new-password" minlength="8" required>
+      {%- if let Some(message) = password_errors.get("new_password") %}
+      <span class="field-error">{{ message }}</span>
+      {%- endif %}
+    </label>
+    <label>Confirm new password
+      <input type="password" name="new_password_confirm" autocomplete="new-password" required>
+      {%- if let Some(message) = password_errors.get("new_password_confirm") %}
+      <span class="field-error">{{ message }}</span>
+      {%- endif %}
+    </label>
+    <button type="submit">Change password</button>
+  </form>
+</section>
+{% endblock %}

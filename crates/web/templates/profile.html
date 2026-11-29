@@ -1,0 +1,34 @@
+{% extends "layout.html" %}
+{% block title %}{{ profile.public_name }}{% endblock %}
+{% block content %}
+<section class="profile-header">
+  <div>
+    <h1>{{ profile.public_name }}</h1>
+    <p class="muted">
+      {%- if profile.has_display_name %}@{{ profile.username }} · {% endif -%}
+      Listening since {{ profile.joined }}
+      {%- if let Some(badge) = profile.role_badge %} <span class="badge">{{ badge }}</span>{% endif %}
+      {%- if profile.disabled %} <span class="badge danger">Disabled</span>{% endif %}
+    </p>
+  </div>
+  {%- if is_own %}
+  <a class="button secondary" href="/settings">Edit profile</a>
+  {%- endif %}
+</section>
+
+<section class="stats">
+  <div class="stat">
+    <span class="stat-value" title="{{ profile.listening_time.exact() }}">{{ profile.listening_time }}</span>
+    <span class="stat-label">listened</span>
+  </div>
+  <div class="stat">
+    <span class="stat-value">{{ profile.scrobbles }}</span>
+    <span class="stat-label">scrobbles</span>
+  </div>
+</section>
+
+<section class="empty">
+  <p>No listens yet.
+    {%- if is_own %} Connecting Spotify and Jellyfin is coming in the next milestone.{% endif %}</p>
+</section>
+{% endblock %}

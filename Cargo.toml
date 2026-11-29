@@ -1,0 +1,56 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "AGPL-3.0-or-later"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+
+[workspace.dependencies]
+# Internal crates
+semitone-domain = { path = "crates/domain" }
+semitone-db = { path = "crates/db" }
+semitone-app = { path = "crates/app" }
+semitone-web = { path = "crates/web" }
+
+# External crates
+anyhow = "1"
+argon2 = "0.6"
+askama = "0.16"
+axum = "0.8"
+figment = { version = "0.10", features = ["toml", "env"] }
+getrandom = "0.4"
+phc = "0.6"
+serde = { version = "1", features = ["derive"] }
+serde_urlencoded = "0.7"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "migrate", "time", "macros"] }
+thiserror = "2"
+time = { version = "0.3", features = ["serde", "formatting", "macros"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
+tower = "0.5"
+tower-http = { version = "0.7", features = ["trace", "compression-gzip", "timeout", "set-header", "csrf"] }
+tower-sessions = "0.15"
+tower-sessions-sqlx-store = { version = "0.16", features = ["postgres"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = { version = "2", features = ["serde"] }
+
+# Password hashing is intentionally expensive; unoptimised it makes debug
+# builds and tests crawl.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

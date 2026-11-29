@@ -1,0 +1,23 @@
+{% extends "layout.html" %}
+{% block title %}Home{% endblock %}
+{% block content %}
+{%- if let Some(viewer) = chrome.viewer %}
+<section class="hero">
+  <h1>Welcome back, {{ viewer.username }}.</h1>
+  <p class="lede">Your listening will appear here once a music source is connected.
+     Spotify and Jellyfin integrations are on their way.</p>
+  <p><a class="button" href="/user/{{ viewer.username }}">View your profile</a></p>
+</section>
+{%- else %}
+<section class="hero">
+  <h1>Every second you listen, accounted for.</h1>
+  <p class="lede">Semitone is a self-hosted listening tracker. It measures how long you
+     actually listen, not just how many tracks you start, and understands music
+     the way it is written: composers, works, movements and recordings.</p>
+  <p class="actions">
+    <a class="button" href="/register">Create an account</a>
+    <a href="/login">Sign in</a>
+  </p>
+</section>
+{%- endif %}
+{% endblock %}
