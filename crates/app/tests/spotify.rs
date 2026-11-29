@@ -45,6 +45,7 @@ impl Harness {
                 endpoints: Endpoints::new(base.clone(), base.join("v1/").unwrap()).unwrap(),
             }),
             musicbrainz: None,
+            lastfm: None,
         };
         let app = App::new(Database::from_pool(pool), settings).unwrap();
         let user = app
@@ -533,7 +534,7 @@ async fn streaming_history_imports_exactly_and_reimports_are_skipped(pool: PgPoo
     // 2:00 + 1:30.5 exactly; the 5 s skip and the vanished track are left out.
     assert_eq!(profile.lifetime.time, ListeningTime::from_millis(210_500));
     assert_eq!(profile.lifetime.scrobbles.get(), 2);
-    let [import] = &h.app.spotify().imports(&h.user).await.unwrap()[..] else {
+    let [import] = &h.app.imports().all(&h.user).await.unwrap()[..] else {
         panic!("one import")
     };
     assert_eq!((import.entries, import.imported, import.skipped), (4, 2, 2));
@@ -558,7 +559,7 @@ async fn streaming_history_imports_exactly_and_reimports_are_skipped(pool: PgPoo
         .await
         .unwrap();
     assert_eq!(again.lifetime.time, profile.lifetime.time);
-    let latest = &h.app.spotify().imports(&h.user).await.unwrap()[0];
+    let latest = &h.app.imports().all(&h.user).await.unwrap()[0];
     assert_eq!((latest.imported, latest.skipped), (0, 4));
     h.spotify.verify().await;
 }

@@ -42,6 +42,7 @@ impl Browser {
                 sealing_key: Some(SealingKey::from_bytes([1; 32])),
                 spotify,
                 musicbrainz: None,
+                lastfm: None,
             },
         )
         .unwrap();
@@ -1312,6 +1313,52 @@ mod listenbrainz_api {
         // A reversed range is not a range: the rolling default applies.
         let reversed = body(browser.get("/charts?from=2023-11-21&to=2023-11-13").await).await;
         assert!(reversed.contains(r#"aria-current="page">Last 30 days</a>"#));
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn listenbrainz_exports_are_uploaded_from_settings(pool: PgPool) {
+        let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+        register(&mut browser, "listener", "").await;
+        let settings = body(browser.get("/settings").await).await;
+        assert!(
+            settings.contains("From ListenBrainz") && !settings.contains("From Last.fm"),
+            "Last.fm is not configured"
+        );
+
+        let upload = |browser: &Browser, contents: &str| {
+            let boundary = "semitone-test-boundary";
+            let body = format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"listens.jsonl\"\r\n\
+                 Content-Type: application/octet-stream\r\n\r\n{contents}\r\n--{boundary}--\r\n"
+            );
+            browser
+                .request("POST", "/settings/import/listenbrainz")
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .header("sec-fetch-site", "same-origin")
+                .header(header::ORIGIN, ORIGIN)
+                .body(Body::from(body))
+                .unwrap()
+        };
+        let listen = r#"{"listened_at": 1700000000, "track_metadata": {"artist_name": "Glenn Gould", "track_name": "Aria", "additional_info": {"duration_ms": 184000}}}"#;
+        let request = upload(&browser, listen);
+        let started = browser.send(request).await;
+        assert_eq!(started.headers()[header::LOCATION], "/settings#import");
+        let settings = body(browser.get("/settings").await).await;
+        assert!(
+            settings.contains("Import started.") && settings.contains("ListenBrainz export"),
+            "{settings}"
+        );
+
+        let request = upload(&browser, "not an export");
+        browser.send(request).await;
+        assert!(
+            body(browser.get("/settings").await)
+                .await
+                .contains("That is not a ListenBrainz export")
+        );
     }
 
     #[sqlx::test(migrator = "semitone_db::MIGRATOR")]

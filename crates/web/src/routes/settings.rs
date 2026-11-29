@@ -11,7 +11,7 @@ use axum::{
 };
 use semitone_app::{
     App, ChangePasswordError, CreateTokenError, ImportError, ImportSummary, JellyfinServerSummary,
-    LinkJellyfinError, SpotifyConnection,
+    LinkJellyfinError, PlayImportError, SpotifyConnection,
 };
 use semitone_domain::{
     ApiTokenId, JellyfinServerId,
@@ -47,6 +47,11 @@ pub(super) fn routes() -> Router<WebState> {
             "/settings/import/spotify",
             post(import_spotify).layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES)),
         )
+        .route(
+            "/settings/import/listenbrainz",
+            post(import_listenbrainz).layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES)),
+        )
+        .route("/settings/import/lastfm", post(import_lastfm))
 }
 
 /// Spotify exports are split into files of about 12 MB; allow a full set.
@@ -66,6 +71,10 @@ struct SettingsPage {
     password_errors: FieldErrors,
     spotify: SpotifySection,
     imports: Vec<ImportView>,
+    /// Whether a Spotify export can be imported (an active connection).
+    spotify_import: bool,
+    /// Whether Last.fm history can be imported (an API key is configured).
+    lastfm_import: bool,
     tokens: Vec<TokenView>,
     jellyfin: JellyfinSection,
 }
@@ -109,6 +118,7 @@ fn visibility_options(selected: ProfileVisibility) -> Vec<VisibilityOption> {
 
 /// One history import, as its owner sees it.
 struct ImportView {
+    source: &'static str,
     started: String,
     running: bool,
     entries: u32,
@@ -119,6 +129,7 @@ struct ImportView {
 impl ImportView {
     fn new(import: &ImportSummary, zone: &TimeZoneName) -> Self {
         Self {
+            source: import.source.label(),
             started: format::date_time(import.created_at, zone),
             running: import.status == ImportStatus::Running,
             entries: import.entries,
@@ -163,6 +174,10 @@ impl SpotifySection {
 
 impl SettingsPage {
     async fn load(app: &App, chrome: Chrome, user: &User) -> Result<Self, WebError> {
+        let spotify = SpotifySection::new(
+            app.spotify().is_enabled(),
+            app.spotify().connection(user).await?,
+        );
         let zone = chrome.time_zone.clone();
         Ok(Self {
             chrome,
@@ -177,10 +192,8 @@ impl SettingsPage {
             visibilities: visibility_options(user.visibility),
             profile_errors: FieldErrors::default(),
             password_errors: FieldErrors::default(),
-            spotify: SpotifySection::new(
-                app.spotify().is_enabled(),
-                app.spotify().connection(user).await?,
-            ),
+            spotify_import: matches!(&spotify, SpotifySection::Connected(c) if !c.revoked),
+            spotify,
             jellyfin: match app.jellyfin().link_of(user).await? {
                 Some(link) => JellyfinSection::Linked {
                     server: link.server_name,
@@ -203,9 +216,10 @@ impl SettingsPage {
                     last_used: t.last_used_at.map(|at| format::date_time(at, &zone)),
                 })
                 .collect(),
+            lastfm_import: app.imports().lastfm_enabled(),
             imports: app
-                .spotify()
-                .imports(user)
+                .imports()
+                .all(user)
                 .await?
                 .into_iter()
                 .map(|import| ImportView::new(&import, &zone))
@@ -320,12 +334,8 @@ async fn change_password(
     render_with(StatusCode::UNPROCESSABLE_ENTITY, &page)
 }
 
-async fn import_spotify(
-    State(app): State<App>,
-    SignedIn(user): SignedIn,
-    session: Session,
-    mut multipart: Multipart,
-) -> Result<Response, WebError> {
+/// The non-empty files uploaded in the `files` field.
+async fn uploaded_files(mut multipart: Multipart) -> Result<Vec<Vec<u8>>, WebError> {
     let mut files = Vec::new();
     while let Some(field) = multipart
         .next_field()
@@ -342,10 +352,57 @@ async fn import_spotify(
             }
         }
     }
+    Ok(files)
+}
+
+const IMPORT_STARTED: &str =
+    "Import started. Your history fills in over the next minutes; reload to see progress.";
+
+async fn import_listenbrainz(
+    State(app): State<App>,
+    SignedIn(user): SignedIn,
+    session: Session,
+    multipart: Multipart,
+) -> Result<Response, WebError> {
+    let files = uploaded_files(multipart).await?;
+    let flash = match app.imports().listenbrainz(&user, &files).await {
+        Ok(_) => Flash::notice(IMPORT_STARTED),
+        Err(PlayImportError::Internal(err)) => return Err(err.into()),
+        Err(other) => Flash::alert(format::sentence(&other.to_string())),
+    };
+    flash.set(&session).await?;
+    Ok(Redirect::to("/settings#import").into_response())
+}
+
+#[derive(Deserialize)]
+struct LastFmForm {
+    username: String,
+}
+
+async fn import_lastfm(
+    State(app): State<App>,
+    SignedIn(user): SignedIn,
+    session: Session,
+    Form(form): Form<LastFmForm>,
+) -> Result<Response, WebError> {
+    let flash = match app.imports().lastfm(&user, &form.username).await {
+        Ok(_) => Flash::notice(IMPORT_STARTED),
+        Err(PlayImportError::Internal(err)) => return Err(err.into()),
+        Err(other) => Flash::alert(format::sentence(&other.to_string())),
+    };
+    flash.set(&session).await?;
+    Ok(Redirect::to("/settings#import").into_response())
+}
+
+async fn import_spotify(
+    State(app): State<App>,
+    SignedIn(user): SignedIn,
+    session: Session,
+    multipart: Multipart,
+) -> Result<Response, WebError> {
+    let files = uploaded_files(multipart).await?;
     let flash = match app.spotify().import_history(&user, &files).await {
-        Ok(_) => Flash::notice(
-            "Import started. Your history fills in over the next minutes; reload to see progress.",
-        ),
+        Ok(_) => Flash::notice(IMPORT_STARTED),
         Err(ImportError::Internal(err)) => return Err(err.into()),
         Err(other) => Flash::alert(format::sentence(&other.to_string())),
     };

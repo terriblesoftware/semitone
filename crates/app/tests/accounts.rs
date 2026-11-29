@@ -22,6 +22,7 @@ fn app(pool: PgPool, registration: RegistrationPolicy) -> App {
             sealing_key: None,
             spotify: None,
             musicbrainz: None,
+            lastfm: None,
         },
     )
     .expect("app")

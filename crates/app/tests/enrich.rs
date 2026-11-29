@@ -67,6 +67,7 @@ impl Harness {
                     contact: MusicBrainzContact::parse("https://music.example.org").unwrap(),
                     base: Some(Url::parse(&format!("{}/ws/2/", musicbrainz.uri())).unwrap()),
                 }),
+                lastfm: None,
             },
         )
         .unwrap();

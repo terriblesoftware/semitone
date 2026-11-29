@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, provider AS \"provider: DbProvider\", status AS \"status: DbImportStatus\",\n                  entries, imported, skipped, created_at\n           FROM history_imports WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2",
+  "query": "SELECT id, provider AS \"provider: DbProvider\", source AS \"source: DbImportSource\",\n                  status AS \"status: DbImportStatus\",\n                  entries, imported, skipped, created_at\n           FROM history_imports WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -38,6 +38,28 @@
       },
       {
         "ordinal": 2,
+        "name": "source: DbImportSource",
+        "type_info": {
+          "Custom": {
+            "name": "import_source",
+            "kind": {
+              "Enum": [
+                "spotify",
+                "listenbrainz",
+                "lastfm"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "history_imports",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "status: DbImportStatus",
         "type_info": {
           "Custom": {
@@ -58,7 +80,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "entries",
         "type_info": "Int4",
         "origin": {
@@ -69,7 +91,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "imported",
         "type_info": "Int4",
         "origin": {
@@ -80,7 +102,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "skipped",
         "type_info": "Int4",
         "origin": {
@@ -91,7 +113,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -115,8 +137,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "fede9539e4e835a269b8592c710cfc671ed45386edf7c83cc1354989f1bca1ad"
+  "hash": "21fdadb5ae19fa2c5faf87eff0e2992eae5273285c927b186af78b2aa1a50004"
 }

@@ -1,0 +1,23 @@
+[package]
+name = "semitone-lastfm"
+description = "A small Last.fm API client: a user's scrobble history and track durations."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+time.workspace = true
+reqwest.workspace = true
+semitone-domain.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+wiremock.workspace = true
+
+[lints]
+workspace = true

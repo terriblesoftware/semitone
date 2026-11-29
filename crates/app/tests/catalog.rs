@@ -34,6 +34,7 @@ impl Harness {
                 sealing_key: None,
                 spotify: None,
                 musicbrainz: None,
+                lastfm: None,
             },
         )
         .unwrap();

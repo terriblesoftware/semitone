@@ -178,6 +178,41 @@ impl ListenOrigin {
     }
 }
 
+/// Where an imported history comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ImportSource {
+    /// Spotify's extended streaming history export.
+    Spotify,
+    /// A ListenBrainz listens export.
+    ListenBrainz,
+    /// A Last.fm user's scrobbles, read through its API.
+    LastFm,
+}
+
+impl ImportSource {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Spotify => "Spotify history",
+            Self::ListenBrainz => "ListenBrainz export",
+            Self::LastFm => "Last.fm",
+        }
+    }
+}
+
+/// A play from another scrobbler's history, named by its metadata. The
+/// duration is often unknown (Last.fm does not record it) and is resolved
+/// when the play is imported.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportedPlay {
+    pub started_at: time::OffsetDateTime,
+    pub artist: crate::catalog::PersonName,
+    pub title: crate::catalog::Title,
+    pub release: Option<crate::catalog::Title>,
+    pub duration: Option<ListeningTime>,
+    pub recording: Option<crate::catalog::Mbid>,
+}
+
 /// Where an import stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ImportStatus {

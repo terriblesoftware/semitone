@@ -57,6 +57,7 @@ async fn browsing_and_listeners(pool: PgPool) {
             sealing_key: None,
             spotify: None,
             musicbrainz: None,
+            lastfm: None,
         },
     )
     .unwrap();

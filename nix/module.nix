@@ -142,6 +142,18 @@ in
       };
     };
 
+    lastfm.apiKeyFile = mkOption {
+      type = types.nullOr types.path;
+      default = null;
+      example = "/run/secrets/semitone-lastfm-api-key";
+      description = ''
+        File containing a Last.fm API key (create one at
+        <https://www.last.fm/api/account/create>). Lets users import their
+        Last.fm scrobbles, and looks up track lengths that imports lack.
+        Passed to the service as a systemd credential.
+      '';
+    };
+
     environmentFile = mkOption {
       type = types.nullOr types.path;
       default = null;
@@ -241,6 +253,9 @@ in
       # `%d` is the unit's credentials directory (see LoadCredential below).
       // optionalAttrs (cfg.secretKeyFile != null) { SEMITONE_SECRET_KEY_FILE = "%d/secret-key"; }
       // optionalAttrs cfg.musicbrainz.enable { SEMITONE_MUSICBRAINZ_CONTACT = cfg.musicbrainz.contact; }
+      // optionalAttrs (cfg.lastfm.apiKeyFile != null) {
+        SEMITONE_LASTFM_API_KEY_FILE = "%d/lastfm-api-key";
+      }
       // optionalAttrs cfg.spotify.enable {
         SEMITONE_SPOTIFY_CLIENT_ID = cfg.spotify.clientId;
         SEMITONE_SPOTIFY_CLIENT_SECRET_FILE = "%d/spotify-client-secret";
@@ -253,7 +268,8 @@ in
         EnvironmentFile = lib.mkIf (cfg.environmentFile != null) cfg.environmentFile;
         LoadCredential =
           optional (cfg.secretKeyFile != null) "secret-key:${cfg.secretKeyFile}"
-          ++ optional cfg.spotify.enable "spotify-client-secret:${cfg.spotify.clientSecretFile}";
+          ++ optional cfg.spotify.enable "spotify-client-secret:${cfg.spotify.clientSecretFile}"
+          ++ optional (cfg.lastfm.apiKeyFile != null) "lastfm-api-key:${cfg.lastfm.apiKeyFile}";
         Restart = "on-failure";
         RestartSec = 5;
 

@@ -18,6 +18,8 @@ pub(crate) enum Job {
     EnrichSourceTrack { track: SourceTrackId },
     /// Turn the next batch of a staged history import into listens.
     ImportHistory { import: ImportId },
+    /// Advance an import of plays from another scrobbler.
+    ImportPlays { import: ImportId },
 }
 
 impl Job {
@@ -25,6 +27,7 @@ impl Job {
         match self {
             Self::EnrichSourceTrack { .. } => "enrich.source_track",
             Self::ImportHistory { .. } => "import.history",
+            Self::ImportPlays { .. } => "import.plays",
         }
     }
 
@@ -33,6 +36,7 @@ impl Job {
         match self {
             Self::EnrichSourceTrack { track } => format!("enrich.source_track:{track}"),
             Self::ImportHistory { import } => format!("import.history:{import}"),
+            Self::ImportPlays { import } => format!("import.plays:{import}"),
         }
     }
 }
@@ -135,6 +139,7 @@ impl JobService<'_> {
                 Ok(Progress::Finished)
             }
             Job::ImportHistory { import } => self.app.run_history_import(import).await,
+            Job::ImportPlays { import } => self.app.run_play_import(import).await,
         }
     }
 }

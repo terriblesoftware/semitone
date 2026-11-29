@@ -14,7 +14,7 @@ use std::{collections::HashMap, time::Duration as StdDuration};
 
 use semitone_db::{
     catalog::{self, SourceTrackSummary},
-    imports::{self, ImportSummary},
+    imports,
     listening::{self, NewListen, Recorded},
     spotify_accounts,
 };
@@ -98,10 +98,6 @@ impl SpotifyService<'_> {
         self.app.enqueue(Job::ImportHistory { import }).await?;
         tracing::info!(user = %user.id, %import, entries = entries.len(), "Spotify history import started");
         Ok(import)
-    }
-
-    pub async fn imports(self, user: &User) -> Result<Vec<ImportSummary>, InternalError> {
-        Ok(imports::for_user(self.app.db.pool(), user.id, 20).await?)
     }
 }
 

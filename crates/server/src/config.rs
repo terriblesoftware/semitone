@@ -20,8 +20,8 @@ use figment::{
     providers::{Env, Format, Serialized, Toml},
 };
 use semitone_app::{
-    InvalidSealingKey, MusicBrainzContact, MusicBrainzSettings, SealingKey, SpotifyClientId,
-    SpotifyClientSecret, SpotifyEndpoints, SpotifySettings,
+    InvalidSealingKey, LastFmSettings, MusicBrainzContact, MusicBrainzSettings, SealingKey,
+    SpotifyClientId, SpotifyClientSecret, SpotifyEndpoints, SpotifySettings,
 };
 use semitone_domain::registration::RegistrationPolicy;
 use semitone_web::{PublicUrl, PublicUrlError};
@@ -39,6 +39,7 @@ pub(crate) struct Config {
     pub(crate) spotify: Option<SpotifySettings>,
     pub(crate) musicbrainz: Option<MusicBrainzSettings>,
     pub(crate) sealing_key: Option<SealingKey>,
+    pub(crate) lastfm: Option<LastFmSettings>,
 }
 
 /// Where Spotify redirects back to after authorization.
@@ -87,6 +88,9 @@ struct RawConfig {
     musicbrainz_contact: Option<String>,
     /// A MusicBrainz-compatible service (e.g. a mirror), ending in `/ws/2/`.
     musicbrainz_url: Option<String>,
+    /// Enables importing Last.fm history (and duration lookups): an API key.
+    lastfm_api_key: Option<String>,
+    lastfm_api_key_file: Option<PathBuf>,
 }
 
 /// Defaults for every key that has a sensible one. `database_url` has none.
@@ -200,6 +204,15 @@ impl Config {
                 .map(SealingKey::from_base64)
                 .transpose()?,
             musicbrainz: musicbrainz_settings(raw.musicbrainz_contact, raw.musicbrainz_url)?,
+            lastfm: secret(
+                "lastfm_api_key",
+                raw.lastfm_api_key,
+                raw.lastfm_api_key_file.as_deref(),
+            )?
+            .map(|api_key| LastFmSettings {
+                api_key,
+                base: None,
+            }),
         })
     }
 }

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT remote_user, next_page FROM history_imports WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "remote_user",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "history_imports",
+            "name": "remote_user"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "next_page",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "history_imports",
+            "name": "next_page"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "11390270468ad554722e93581bcfa353fbe667efeba889e398155faa9caab69a"
+}

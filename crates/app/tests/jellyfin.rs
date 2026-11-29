@@ -48,6 +48,7 @@ impl Harness {
                 sealing_key: Some(SealingKey::from_bytes([5; 32])),
                 spotify: None,
                 musicbrainz: None,
+                lastfm: None,
             },
         )
         .unwrap();
@@ -190,6 +191,7 @@ async fn servers_need_a_sealing_key(pool: PgPool) {
             sealing_key: None,
             spotify: None,
             musicbrainz: None,
+            lastfm: None,
         },
     )
     .unwrap();

@@ -9,7 +9,7 @@ use semitone_domain::{
     catalog::{Headline, PerformanceRole, Provider, WorkRole},
     connection::ConnectionStatus,
     edit::{EditSource, EntityKind, ProposalStatus},
-    listening::{ImportStatus, ListenOrigin},
+    listening::{ImportSource, ImportStatus, ListenOrigin},
     tag::TagKind,
 };
 
@@ -59,4 +59,11 @@ mirror_enum!(DbEditSource = "edit_source" <=> EditSource {
 mirror_enum!(DbProposalStatus = "proposal_status" <=> ProposalStatus { Open, Accepted, Rejected });
 mirror_enum!(DbListenOrigin = "listen_origin" <=> ListenOrigin { Live, HistoryImport, Submitted, GapFill });
 mirror_enum!(DbTagKind = "tag_kind" <=> TagKind { Form, Instrument, Era, Other });
+mirror_enum!(DbImportSource = "import_source" <=> ImportSource {
+    Spotify,
+    #[sqlx(rename = "listenbrainz")]
+    ListenBrainz,
+    #[sqlx(rename = "lastfm")]
+    LastFm,
+});
 mirror_enum!(DbImportStatus = "import_status" <=> ImportStatus { Running, Done });

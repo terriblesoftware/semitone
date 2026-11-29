@@ -10,6 +10,7 @@
 
 use semitone_db::{
     api_tokens::{self, ApiTokenSummary},
+    catalog,
     listening::{self, NewListen, Recorded},
 };
 use semitone_domain::{
@@ -20,7 +21,7 @@ use semitone_domain::{
         ExternalId, Isrc, Mbid, PersonName, Provider, ProviderArtist, ProviderRelease,
         ProviderTrack, Title,
     },
-    listening::{ListenOrigin, ListeningTime, ScrobbleRule, Verdict},
+    listening::{ImportedPlay, ListenOrigin, ListeningTime, ScrobbleRule, Verdict},
 };
 use thiserror::Error;
 use time::OffsetDateTime;
@@ -91,33 +92,68 @@ impl SubmissionService<'_> {
     ) -> Result<Accepted, InternalError> {
         let mut accepted = Accepted::default();
         for submission in submissions {
-            let track = provider_track(submission);
-            let source = self.app.ingest_track(&track).await?;
-            let Verdict::Listen { scrobbled } =
-                ScrobbleRule::DEFAULT.judge(submission.duration, submission.duration)
-            else {
+            if self
+                .record(user, submission, ListenOrigin::Submitted)
+                .await?
+            {
+                accepted.recorded += 1;
+            } else {
                 accepted.ignored += 1;
-                continue;
-            };
-            let listen = NewListen {
-                user: user.id,
-                source_track: source.id,
-                provider: Provider::Submission,
-                started_at: submission.started_at,
-                ended_at: submission.started_at + submission.duration.as_elapsed(),
-                played: submission.duration,
-                track_duration: source.duration,
-                scrobbled,
-                origin: ListenOrigin::Submitted,
-                estimated: true,
-            };
-            let mut conn = self.app.db.connection().await?;
-            match listening::record(&mut conn, &listen).await? {
-                Recorded::Inserted(_) => accepted.recorded += 1,
-                Recorded::Overlapping => accepted.ignored += 1,
             }
         }
         Ok(accepted)
+    }
+
+    /// Records one play named by metadata; `false` if it was too short to
+    /// count or overlaps a listen `user` already has.
+    pub(crate) async fn record(
+        self,
+        user: &User,
+        submission: &Submission,
+        origin: ListenOrigin,
+    ) -> Result<bool, InternalError> {
+        let track = provider_track(submission);
+        let source = self.app.ingest_track(&track).await?;
+        let Verdict::Listen { scrobbled } =
+            ScrobbleRule::DEFAULT.judge(submission.duration, submission.duration)
+        else {
+            return Ok(false);
+        };
+        let listen = NewListen {
+            user: user.id,
+            source_track: source.id,
+            provider: Provider::Submission,
+            started_at: submission.started_at,
+            ended_at: submission.started_at + submission.duration.as_elapsed(),
+            played: submission.duration,
+            track_duration: source.duration,
+            scrobbled,
+            origin,
+            estimated: true,
+        };
+        let mut conn = self.app.db.connection().await?;
+        Ok(matches!(
+            listening::record(&mut conn, &listen).await?,
+            Recorded::Inserted(_)
+        ))
+    }
+
+    /// The duration of the catalog track a play names, if it is known.
+    pub(crate) async fn known_duration(
+        self,
+        play: &ImportedPlay,
+    ) -> Result<Option<ListeningTime>, InternalError> {
+        let id = identity(
+            &play.artist,
+            &play.title,
+            play.release.as_ref(),
+            play.recording,
+        );
+        Ok(
+            catalog::find_source_track(self.app.db.pool(), Provider::Submission, &id)
+                .await?
+                .map(|known| known.duration),
+        )
     }
 }
 
@@ -131,24 +167,32 @@ pub enum CreateTokenError {
 
 crate::error::internal_error_conversions!(CreateTokenError);
 
-fn provider_track(s: &Submission) -> ProviderTrack {
-    let artist = normalise(s.artist.as_str());
-    let id = match s.recording_mbid {
+/// The catalog identity of a track named by metadata: its recording MBID,
+/// or a digest of its normalised artist, title and release.
+fn identity(
+    artist: &PersonName,
+    title: &Title,
+    release: Option<&Title>,
+    mbid: Option<Mbid>,
+) -> ExternalId {
+    match mbid {
         Some(mbid) => {
             ExternalId::parse(&format!("mbid:{mbid}")).expect("MBIDs are printable ASCII")
         }
         None => derived_id(
             "meta",
             &[
-                &artist,
-                &normalise(s.title.as_str()),
-                &s.release
-                    .as_ref()
-                    .map(|r| normalise(r.as_str()))
-                    .unwrap_or_default(),
+                &normalise(artist.as_str()),
+                &normalise(title.as_str()),
+                &release.map(|r| normalise(r.as_str())).unwrap_or_default(),
             ],
         ),
-    };
+    }
+}
+
+fn provider_track(s: &Submission) -> ProviderTrack {
+    let artist = normalise(s.artist.as_str());
+    let id = identity(&s.artist, &s.title, s.release.as_ref(), s.recording_mbid);
     ProviderTrack {
         provider: Provider::Submission,
         id,

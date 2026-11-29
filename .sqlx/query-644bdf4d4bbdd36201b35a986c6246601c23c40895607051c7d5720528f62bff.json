@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, started_at, artist::text AS \"artist!\", title::text AS \"title!\", release::text AS release,\n                  duration, recording_mbid\n           FROM history_import_plays WHERE import_id = $1 ORDER BY started_at, id LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "history_import_plays",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "started_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "history_import_plays",
+            "name": "started_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "artist!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "release",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "duration",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "history_import_plays",
+            "name": "duration"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "recording_mbid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "history_import_plays",
+            "name": "recording_mbid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null,
+      true,
+      true
+    ]
+  },
+  "hash": "644bdf4d4bbdd36201b35a986c6246601c23c40895607051c7d5720528f62bff"
+}

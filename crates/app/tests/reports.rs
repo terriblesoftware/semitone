@@ -63,6 +63,7 @@ async fn a_week_in_stockholm(pool: PgPool) {
             sealing_key: None,
             spotify: None,
             musicbrainz: None,
+            lastfm: None,
         },
     )
     .unwrap();
@@ -163,6 +164,7 @@ async fn charts_cover_everyone_active_and_works_compare_performances(pool: PgPoo
             sealing_key: None,
             spotify: None,
             musicbrainz: None,
+            lastfm: None,
         },
     )
     .unwrap();

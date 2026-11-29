@@ -20,6 +20,7 @@ mod error;
 mod explore;
 mod hasher;
 mod identity;
+mod imports;
 mod ingest;
 mod jellyfin;
 mod jobs;
@@ -40,6 +41,7 @@ pub use admin::{AdminError, StatusChange};
 pub use catalog::{EditError, ProposeMergeError};
 pub use crypto::{InvalidSealingKey, SealingKey};
 pub use error::InternalError;
+pub use imports::{InvalidExport, PlayImportError};
 pub use jellyfin::{
     AddJellyfinServerError, JellyfinPoller, JellyfinServerSummary, LinkJellyfinError,
 };
@@ -74,6 +76,17 @@ pub struct Settings {
     pub spotify: Option<SpotifySettings>,
     /// Catalog enrichment from MusicBrainz, if enabled.
     pub musicbrainz: Option<MusicBrainzSettings>,
+    /// Last.fm, for importing users' scrobbles and looking up durations.
+    pub lastfm: Option<LastFmSettings>,
+}
+
+/// How to reach Last.fm.
+#[derive(Debug, Clone)]
+pub struct LastFmSettings {
+    /// An API key from <https://www.last.fm/api/account/create>.
+    pub api_key: String,
+    /// A Last.fm-compatible endpoint (tests); the public API if unset.
+    pub base: Option<url::Url>,
 }
 
 /// How to reach MusicBrainz.
@@ -95,6 +108,7 @@ pub struct App {
     musicbrainz: Option<MusicBrainz>,
     /// Present when a sealing key is configured.
     sealer: Option<crypto::Sealer>,
+    lastfm: Option<semitone_lastfm::LastFm>,
 }
 
 impl App {
@@ -106,7 +120,15 @@ impl App {
             sealing_key,
             spotify,
             musicbrainz,
+            lastfm,
         } = settings;
+        let lastfm = lastfm
+            .map(|settings| match settings.base {
+                Some(base) => semitone_lastfm::LastFm::with_base(&settings.api_key, base),
+                None => semitone_lastfm::LastFm::new(&settings.api_key),
+            })
+            .transpose()
+            .map_err(|e| InternalError::Startup(format!("cannot build the Last.fm client: {e}")))?;
         let sealer = sealing_key.as_ref().map(crypto::Sealer::new);
         let spotify = match (spotify, &sealer) {
             (None, _) => None,
@@ -135,6 +157,7 @@ impl App {
             spotify,
             musicbrainz,
             sealer,
+            lastfm,
         })
     }
 
@@ -198,6 +221,12 @@ impl App {
         ExploreService { app: self }
     }
 
+    /// Importing history from ListenBrainz and Last.fm.
+    #[must_use]
+    pub fn imports(&self) -> ImportService<'_> {
+        ImportService { app: self }
+    }
+
     /// Background jobs (e.g. MusicBrainz enrichment).
     #[must_use]
     pub fn jobs(&self) -> JobService<'_> {
@@ -240,6 +269,8 @@ services!(
     CatalogService,
     /// See [`App::explore`].
     ExploreService,
+    /// See [`App::imports`].
+    ImportService,
     /// See [`App::jellyfin`].
     JellyfinService,
     /// See [`App::jobs`].

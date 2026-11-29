@@ -57,6 +57,7 @@ async fn albums_become_performances_that_editors_curate(pool: PgPool) {
             sealing_key: None,
             spotify: None,
             musicbrainz: None,
+            lastfm: None,
         },
     )
     .unwrap();

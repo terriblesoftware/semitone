@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO history_imports (user_id, provider, source, entries, remote_user, next_page)\n           VALUES ($1, 'submission', $2, 0, $3, CASE WHEN $3::text IS NULL THEN NULL ELSE 1 END)\n           RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "history_imports",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        {
+          "Custom": {
+            "name": "import_source",
+            "kind": {
+              "Enum": [
+                "spotify",
+                "listenbrainz",
+                "lastfm"
+              ]
+            }
+          }
+        },
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "86f079d1e28f102f4908ee60c3bca1879b4ae613edb276f57b1dbbca6d1d7da4"
+}

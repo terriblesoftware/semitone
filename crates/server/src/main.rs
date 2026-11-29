@@ -59,6 +59,7 @@ async fn run() -> anyhow::Result<()> {
             sealing_key: config.sealing_key.clone(),
             spotify: config.spotify.clone(),
             musicbrainz: config.musicbrainz.clone(),
+            lastfm: config.lastfm.clone(),
         },
     )
     .context("could not initialise the application")?;

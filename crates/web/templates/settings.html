@@ -30,25 +30,49 @@
   {%- endmatch %}
 </section>
 
-{%- if let SpotifySection::Connected(connected) = spotify %}
-{%- if !connected.revoked %}
 <section class="card" id="import">
-  <h2>Import your Spotify history</h2>
-  <p>Spotify can send you your <em>extended streaming history</em>: every stream since your account
-     was created, with the exact time played. Request it under
-     <a href="https://www.spotify.com/account/privacy/" rel="noopener noreferrer">Account → Privacy</a>,
-     then upload the <code>Streaming_History_Audio_*.json</code> files here. Streams Semitone already
-     knows are skipped, so importing again is safe.</p>
-  <form method="post" action="/settings/import/spotify" enctype="multipart/form-data" class="inline-form">
-    <label>Export files <input type="file" name="files" accept=".json,application/json" multiple required></label>
-    <button type="submit">Import</button>
-  </form>
+  <h2>Import your history</h2>
+  <p class="muted">Listens Semitone already has are skipped, so importing again is safe.</p>
+  {%- if spotify_import %}
+  <details class="inline-edit">
+    <summary>From Spotify</summary>
+    <p>Spotify can send you your <em>extended streaming history</em>: every stream since your account
+       was created, with the exact time played. Request it under
+       <a href="https://www.spotify.com/account/privacy/" rel="noopener noreferrer">Account → Privacy</a>,
+       then upload the <code>Streaming_History_Audio_*.json</code> files here.</p>
+    <form method="post" action="/settings/import/spotify" enctype="multipart/form-data" class="inline-form">
+      <label>Export files <input type="file" name="files" accept=".json,application/json" multiple required></label>
+      <button type="submit">Import</button>
+    </form>
+  </details>
+  {%- endif %}
+  <details class="inline-edit">
+    <summary>From ListenBrainz</summary>
+    <p>Export your listens from ListenBrainz (a ZIP file) and upload it here. Listens without a
+       recorded length are timed from the catalog when the track is known{% if lastfm_import %} or from Last.fm{% endif %};
+       the rest are skipped, since they carry no listening time.</p>
+    <form method="post" action="/settings/import/listenbrainz" enctype="multipart/form-data" class="inline-form">
+      <label>Export <input type="file" name="files" accept=".zip,.jsonl,.json" multiple required></label>
+      <button type="submit">Import</button>
+    </form>
+  </details>
+  {%- if lastfm_import %}
+  <details class="inline-edit">
+    <summary>From Last.fm</summary>
+    <p>Semitone reads the scrobbles of a Last.fm user (public on Last.fm) and looks up how long
+       each track is, since scrobbles do not say.</p>
+    <form method="post" action="/settings/import/lastfm" class="inline-form">
+      <label>Last.fm username <input name="username" maxlength="15" autocomplete="off" required></label>
+      <button type="submit">Import</button>
+    </form>
+  </details>
+  {%- endif %}
   {%- if !imports.is_empty() %}
   <ul class="history">
     {%- for import in imports %}
     <li>
-      <div><span class="rank-title">{{ import.started }}</span>
-        <span class="muted">{{ import.entries }} streams</span></div>
+      <div><span class="rank-title">{{ import.source }}</span>
+        <span class="muted">{{ import.started }} · {{ import.entries }} listens</span></div>
       <span class="history-figures tabular">
         {%- if import.running %}<span class="badge">Importing</span>{% else %}<span class="badge ok">Done</span>{% endif %}
         <span>{{ import.imported }} imported</span><span class="muted">{{ import.skipped }} skipped</span>
@@ -58,8 +82,6 @@
   </ul>
   {%- endif %}
 </section>
-{%- endif %}
-{%- endif %}
 
 <section class="card" id="jellyfin">
   <h2>Jellyfin</h2>

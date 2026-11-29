@@ -50,6 +50,7 @@ async fn comparisons_and_bookmarks(pool: PgPool) {
             sealing_key: None,
             spotify: None,
             musicbrainz: None,
+            lastfm: None,
         },
     )
     .unwrap();
