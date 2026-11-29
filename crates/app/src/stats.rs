@@ -126,3 +126,57 @@ impl StatsService<'_> {
 }
 
 const DISCOVERIES: Limit = Limit::new(5);
+
+impl StatsService<'_> {
+    /// `user`'s own listening per recording of `work`, to set beside
+    /// everyone's when comparing performances.
+    pub async fn own_recordings(
+        self,
+        user: &User,
+        work: WorkId,
+    ) -> Result<std::collections::HashMap<RecordingId, Totals>, InternalError> {
+        Ok(stats::recordings_in_work(self.app.db.pool(), user.id, work)
+            .await?
+            .into_iter()
+            .collect())
+    }
+}
+
+/// What everyone on the instance has been listening to.
+#[derive(Debug, Clone)]
+pub struct Charts {
+    pub period: Period,
+    pub metric: Metric,
+    pub totals: Totals,
+    /// Accounts that listened in the period.
+    pub listeners: u64,
+    pub top_artists: Vec<Ranked<ArtistEntry>>,
+    pub top_works: Vec<Ranked<TitledEntry<WorkId>>>,
+    pub top_recordings: Vec<Ranked<TitledEntry<RecordingId>>>,
+}
+
+const CHART: Limit = Limit::new(25);
+
+impl StatsService<'_> {
+    pub async fn charts(self, period: Period, metric: Metric) -> Result<Charts, InternalError> {
+        let db = self.app.db.pool();
+        let window = period.window(OffsetDateTime::now_utc());
+        let scope = Scope::Everyone;
+        let (totals, listeners, top_artists, top_works, top_recordings) = tokio::try_join!(
+            stats::totals_for(db, scope, window),
+            stats::listeners(db, window),
+            stats::top_artists(db, scope, window, metric, CHART),
+            stats::top_works(db, scope, window, metric, CHART),
+            stats::top_recordings(db, scope, window, metric, CHART),
+        )?;
+        Ok(Charts {
+            period,
+            metric,
+            totals,
+            listeners,
+            top_artists,
+            top_works,
+            top_recordings,
+        })
+    }
+}

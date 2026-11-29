@@ -185,12 +185,8 @@ progress::-webkit-progress-bar { background: var(--border); border-radius: 999px
 progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; }
 progress::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
 meter::-webkit-meter-bar { background: var(--border); border: 0; border-radius: 999px; height: 6px; }
-meter::-webkit-meter-optimum-value { background: var(--accent-soft); border-radius: 999px; }
-meter::-moz-meter-bar { background: var(--accent-soft); border-radius: 999px; }
-@media (prefers-color-scheme: dark) {
-  meter::-webkit-meter-optimum-value { background: var(--accent); opacity: 0.55; }
-  meter::-moz-meter-bar { background: var(--accent); opacity: 0.55; }
-}
+meter::-webkit-meter-optimum-value { background: var(--bar); border-radius: 999px; }
+meter::-moz-meter-bar { background: var(--bar); border-radius: 999px; }
 
 .segmented {
   display: inline-flex; flex-wrap: wrap; gap: 0.25rem; margin: 0 0.75rem 1rem 0;

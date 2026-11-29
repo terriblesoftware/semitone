@@ -362,3 +362,48 @@ pub async fn export_page(
     })
     .collect()
 }
+
+/// `user`'s totals per recording of `work` (including its movements'
+/// recordings), for comparing performances.
+pub async fn recordings_in_work(
+    executor: impl PgExecutor<'_>,
+    user: UserId,
+    work: WorkId,
+) -> Result<Vec<(RecordingId, Totals)>, DbError> {
+    sqlx::query!(
+        r#"
+        SELECT r.id, sum(l.played)::bigint AS "played!", count(*) FILTER (WHERE l.scrobbled) AS "scrobbles!"
+        FROM work_ancestors a
+        JOIN recordings r ON r.work_id = a.work_id
+        JOIN source_tracks st ON st.recording_id = r.id
+        JOIN listens l ON l.source_track_id = st.id
+        WHERE a.ancestor_id = $2 AND l.user_id = $1
+        GROUP BY r.id
+        "#,
+        user.get(),
+        work.get(),
+    )
+    .fetch_all(executor)
+    .await?
+    .into_iter()
+    .map(|row| Ok((RecordingId::from_raw(row.id), totals(row.played, row.scrobbles)?)))
+    .collect()
+}
+
+/// How many active accounts listened within `window`.
+pub async fn listeners(executor: impl PgExecutor<'_>, window: TimeWindow) -> Result<u64, DbError> {
+    let count = sqlx::query_scalar!(
+        r#"
+        SELECT count(DISTINCT l.user_id) AS "count!"
+        FROM listens l JOIN users u ON u.id = l.user_id
+        WHERE u.disabled_at IS NULL
+          AND ($1::timestamptz IS NULL OR l.started_at >= $1)
+          AND ($2::timestamptz IS NULL OR l.started_at < $2)
+        "#,
+        window.from(),
+        window.until(),
+    )
+    .fetch_one(executor)
+    .await?;
+    u64::try_from(count).map_err(DbError::corrupt("stats.listeners"))
+}

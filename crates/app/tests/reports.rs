@@ -1,6 +1,7 @@
-//! Listening reports follow the owner's wall clock.
+//! Reports follow the owner's wall clock; charts cover everyone active;
+//! works compare their recordings with the viewer's own listening.
 
-use semitone_app::{App, Registration, Settings, Submission};
+use semitone_app::{App, Registration, Settings, StatusChange, Submission};
 use semitone_db::Database;
 use semitone_domain::{
     account::{User, Username},
@@ -9,6 +10,7 @@ use semitone_domain::{
     listening::ListeningTime,
     registration::RegistrationPolicy,
     report::{ReportKind, ReportPeriod, Streak},
+    stats::{Metric, Period},
     time_zone::TimeZoneName,
 };
 use sqlx::PgPool;
@@ -18,10 +20,14 @@ use time::{
 };
 
 async fn listener(app: &App, zone: &str) -> User {
+    named(app, "clara", zone).await
+}
+
+async fn named(app: &App, name: &str, zone: &str) -> User {
     let user = app
         .accounts()
         .register(Registration {
-            username: Username::parse("clara").unwrap(),
+            username: Username::parse(name).unwrap(),
             email: None,
             password: NewPassword::new("correct horse battery".into()).unwrap(),
             invite: None,
@@ -146,4 +152,69 @@ async fn a_week_in_stockholm(pool: PgPool) {
     assert_eq!(report.clock.cells[1][20], ListeningTime::from_secs(15 * 60));
     assert_eq!(report.clock.cells[2][20], ListeningTime::from_secs(10 * 60));
     assert_eq!(report.clock.peak(), ListeningTime::from_secs(15 * 60));
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn charts_cover_everyone_active_and_works_compare_performances(pool: PgPool) {
+    let app = App::new(
+        Database::from_pool(pool),
+        Settings {
+            registration: RegistrationPolicy::Open,
+            sealing_key: None,
+            spotify: None,
+            musicbrainz: None,
+        },
+    )
+    .unwrap();
+    let admin = named(&app, "founder", "UTC").await;
+    let clara = named(&app, "clara", "UTC").await;
+    let spammer = named(&app, "spammer", "UTC").await;
+    let now = OffsetDateTime::now_utc() - time::Duration::hours(1);
+    app.submissions()
+        .submit(&admin, &[play("Hilary Hahn", "Chaconne", now, 15)])
+        .await
+        .unwrap();
+    app.submissions()
+        .submit(&clara, &[play("Hilary Hahn", "Chaconne", now, 15)])
+        .await
+        .unwrap();
+    app.submissions()
+        .submit(&spammer, &[play("Spam", "Spam", now, 60)])
+        .await
+        .unwrap();
+    app.admin()
+        .change_status(&admin, spammer.id, StatusChange::Disable)
+        .await
+        .unwrap();
+
+    let charts = app
+        .stats()
+        .charts(Period::Week, Metric::Time)
+        .await
+        .unwrap();
+    assert_eq!(charts.listeners, 2, "disabled accounts are left out");
+    assert_eq!(charts.totals.time, ListeningTime::from_secs(30 * 60));
+    let artists: Vec<_> = charts
+        .top_artists
+        .iter()
+        .map(|a| a.item.name.as_str())
+        .collect();
+    assert_eq!(artists, ["Hilary Hahn"]);
+
+    let work = charts.top_works[0].item.id;
+    let recording = charts.top_recordings[0].item.id;
+    let own = app.stats().own_recordings(&clara, work).await.unwrap();
+    assert_eq!(own.len(), 1);
+    assert_eq!(
+        own[&recording].time,
+        ListeningTime::from_secs(15 * 60),
+        "only her own listening"
+    );
+    assert!(
+        app.stats()
+            .own_recordings(&spammer, work)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }

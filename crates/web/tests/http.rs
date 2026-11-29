@@ -520,6 +520,24 @@ async fn reports_open_on_the_current_period_and_navigate(pool: PgPool) {
     assert_eq!(cased.status(), StatusCode::PERMANENT_REDIRECT);
 }
 
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn charts_are_public_with_period_and_metric_controls(pool: PgPool) {
+    let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+    let page = body(browser.get("/charts?period=7d&metric=scrobbles").await).await;
+    assert!(page.contains(r#"href="/charts""#), "linked from the header");
+    assert!(
+        page.contains(r#"<span class="stat-value">0</span>"#) && page.contains("listeners</span>")
+    );
+    assert!(page.contains(
+        r#"<a href="/charts?period=7d&#38;metric=scrobbles" aria-current="page">Scrobbles</a>"#
+    ));
+    // Unknown selections fall back to the defaults.
+    assert_eq!(
+        browser.get("/charts?period=forever").await.status(),
+        StatusCode::OK
+    );
+}
+
 mod catalog_pages {
     use semitone_db::catalog;
     use semitone_domain::{

@@ -168,10 +168,11 @@ impl RecentRow {
     }
 }
 
-fn choices(username: &str, period: Period, metric: Metric) -> (Vec<Choice>, Vec<Choice>) {
+/// Period and metric switchers for a ranking page at `base`.
+pub(super) fn choices(base: &str, period: Period, metric: Metric) -> (Vec<Choice>, Vec<Choice>) {
     let href = |period: Period, metric: Metric| {
         format!(
-            "/user/{username}?period={}&metric={}",
+            "{base}?period={}&metric={}",
             period.as_str(),
             metric.as_str()
         )
@@ -200,9 +201,20 @@ fn choices(username: &str, period: Period, metric: Metric) -> (Vec<Choice>, Vec<
 // ---------------------------------------------------------------------------
 
 #[derive(Deserialize)]
-struct ProfileQuery {
-    period: Option<String>,
-    metric: Option<String>,
+pub(super) struct ProfileQuery {
+    pub(super) period: Option<String>,
+    pub(super) metric: Option<String>,
+}
+
+impl ProfileQuery {
+    /// The requested period and metric; unknown values fall back to
+    /// defaults rather than erroring.
+    pub(super) fn selection(self) -> (Period, Metric) {
+        (
+            self.period.and_then(|p| p.parse().ok()).unwrap_or_default(),
+            self.metric.and_then(|m| m.parse().ok()).unwrap_or_default(),
+        )
+    }
 }
 
 /// Resolves a profile URL to a user visible to `viewer`.
@@ -238,20 +250,12 @@ async fn page(
         return Ok(Redirect::permanent(&format!("/user/{}", user.username)).into_response());
     }
 
-    // Unknown values fall back to defaults rather than erroring.
-    let period: Period = query
-        .period
-        .and_then(|p| p.parse().ok())
-        .unwrap_or_default();
-    let metric: Metric = query
-        .metric
-        .and_then(|m| m.parse().ok())
-        .unwrap_or_default();
+    let (period, metric) = query.selection();
     let (listening, now) = tokio::try_join!(
         app.stats().profile(&user, period, metric),
         app.stats().now_playing(&user),
     )?;
-    let (periods, metrics) = choices(user.username.as_str(), period, metric);
+    let (periods, metrics) = choices(&format!("/user/{}", user.username), period, metric);
 
     let chrome = Chrome::for_viewer(viewer.as_ref());
     render(&ProfilePage {

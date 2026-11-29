@@ -533,11 +533,23 @@ few minutes.
   - Verifying the Jellyfin client against a real 10.11 server. The tests use a fake built
     from the documented auth scheme and the known session shape.
 
-**Milestone 4: Stats & reports**
-- Rollups + materialized global charts
-- Charts for all entities and periods, custom date ranges
-- Weekly/monthly/yearly reports, listening clock, streaks, discoveries
-- Recording comparisons per work, movement completion
+**Milestone 4: Stats & reports**: done 2026-11-29
+- Per-user IANA time zones, validated against jiff's bundled database. Each user's days,
+  weeks and hours follow their zone, and times are shown on the viewer's clock.
+- Weekly, monthly and yearly reports on calendar periods:
+  - totals and the change from the previous period
+  - day-by-day bars, the busiest day and the longest streak
+  - a weekday × hour listening clock
+  - top lists, and artists heard for the first time
+- Instance-wide charts (`/charts`) by period and metric. Disabled accounts are excluded.
+- Work pages compare recordings, with the viewer's own time next to everyone's.
+- Statistics queries take a `Scope` (one user or everyone) and a `TimeWindow`.
+- *Deferred*:
+  - Rollup tables and materialized charts. Measure first: queries are indexed range scans.
+  - Custom date ranges.
+  - Movement completion.
+  - Grouping one performance's movement recordings for comparison. This needs recording
+    groups.
 
 **Milestone 5: Social & polish**
 - Follow, feed, compatibility, loves, tags with voting

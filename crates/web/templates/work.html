@@ -33,20 +33,30 @@
 
 <section class="card">
   <h2>Recordings</h2>
-  {%- if work.recordings.is_empty() %}
+  {%- if performances.is_empty() %}
   <p class="muted">No recordings yet.</p>
   {%- else %}
-  <ul class="history">
-    {%- for recording in work.recordings %}
+  {%- if performances.len() > 1 %}<p class="muted">Compare performances: everyone's listening{% if personal %}, and yours{% endif %}.</p>{% endif %}
+  <ol class="rank-list">
+    {%- for p in performances %}
     <li>
-      <div><a class="rank-title" href="/recording/{{ recording.id }}">{{ recording.title }}</a>
-        <span class="muted">{{ recording.artists|join(", ") }}
-          {%- if recording.work != work.id %} · <a href="/work/{{ recording.work }}">{{ recording.work_title }}</a>{% endif %}</span></div>
-      <span class="tabular history-figures"><span title="{{ recording.totals.time.exact() }}">{{ recording.totals.time }}</span>
-        <span class="muted">{{ recording.totals.scrobbles }} scr.</span></span>
+      <span class="rank">{{ loop.index }}</span>
+      <div class="rank-body">
+        <a class="rank-title" href="/recording/{{ p.line.id }}">{{ p.line.title }}</a>
+        <span class="muted rank-subtitle">{{ p.line.artists|join(", ") }}
+          {%- if p.line.work != work.id %} · <a href="/work/{{ p.line.work }}">{{ p.line.work_title }}</a>{% endif %}</span>
+        <meter value="{{ p.value }}" max="{{ p.max }}"></meter>
+      </div>
+      <span class="rank-figures tabular">
+        <strong title="{{ p.line.totals.time.exact() }}">{{ p.line.totals.time }}</strong>
+        <span class="muted">{{ p.line.totals.scrobbles }} scr.</span>
+        {%- if personal %}
+        <span class="muted">{% if let Some(mine) = p.mine %}you: <span title="{{ mine.time.exact() }}">{{ mine.time }}</span>{% else %}not heard by you{% endif %}</span>
+        {%- endif %}
+      </span>
     </li>
     {%- endfor %}
-  </ul>
+  </ol>
   {%- endif %}
 </section>
 

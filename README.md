@@ -4,7 +4,7 @@ A self-hosted music scrobbler, in the spirit of Last.fm, that tracks **how long 
 listen** (to the millisecond) as well as classic scrobbles. It understands music the way it is
 written: composers, works and their movements, and the many recordings of each.
 
-> **Status:** Milestones 0–3 are complete:
+> **Status:** Milestones 0–4 are complete:
 > - accounts, invites and administration
 > - **Spotify tracking**: exact listening time and scrobbles, now playing, and top artists,
 >   works and recordings
@@ -16,6 +16,11 @@ written: composers, works and their movements, and the many recordings of each.
 >   - **Jellyfin/Finamp**
 >   - a ListenBrainz-compatible submit API for other players
 > - export of your full history
+> - **reports and charts**:
+>   - weekly, monthly and yearly reports in your own time zone, with a listening clock,
+>     streaks and discoveries
+>   - instance-wide charts
+>   - comparing a work's recordings
 >
 > See [`PLAN.md`](PLAN.md) for the design and roadmap.
 

@@ -1,0 +1,44 @@
+{% extends "layout.html" %}
+{%- import "ranking_macros.html" as rankings %}
+{% block title %}Charts{% endblock %}
+
+{% block content %}
+<section class="profile-header">
+  <div>
+    <h1>Charts</h1>
+    <p class="muted">What everyone on this instance has been listening to.</p>
+  </div>
+</section>
+
+<section class="stats">
+  <div class="stat">
+    <span class="stat-value" title="{{ totals.time.exact() }}">{{ totals.time }}</span>
+    <span class="stat-label">listened, {{ period|lower }}</span>
+  </div>
+  <div class="stat">
+    <span class="stat-value">{{ totals.scrobbles }}</span>
+    <span class="stat-label">scrobbles</span>
+  </div>
+  <div class="stat">
+    <span class="stat-value">{{ listeners }}</span>
+    <span class="stat-label">{% if listeners == 1 %}listener{% else %}listeners{% endif %}</span>
+  </div>
+</section>
+
+<nav class="segmented" aria-label="Period">
+  {%- for choice in periods %}
+  <a href="{{ choice.href }}"{% if choice.selected %} aria-current="page"{% endif %}>{{ choice.label }}</a>
+  {%- endfor %}
+</nav>
+<nav class="segmented" aria-label="Rank by">
+  {%- for choice in metrics %}
+  <a href="{{ choice.href }}"{% if choice.selected %} aria-current="page"{% endif %}>{{ choice.label }}</a>
+  {%- endfor %}
+</nav>
+
+<div class="rankings">
+  {% call rankings::ranking("Top artists", artists, "No listening in this period.", metric_is_time) %}{% endcall %}
+  {% call rankings::ranking("Top works", works, "No listening in this period.", metric_is_time) %}{% endcall %}
+  {% call rankings::ranking("Top recordings", recordings, "No listening in this period.", metric_is_time) %}{% endcall %}
+</div>
+{% endblock %}

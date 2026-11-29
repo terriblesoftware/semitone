@@ -4,6 +4,8 @@
 //! locked entries and restructuring controls only to editors. The
 //! application layer enforces the same rules regardless of what is shown.
 
+use std::collections::HashMap;
+
 use askama::Template;
 use axum::{
     Router,
@@ -15,9 +17,13 @@ use semitone_app::App;
 use semitone_domain::{
     EditId, PersonId, RecordingId, WorkId,
     account::{Permission, User},
-    browse::{Lookup, PersonDetails, RecordingDetails, SearchQuery, SearchResults, WorkDetails},
+    browse::{
+        Lookup, PersonDetails, RecordingDetails, RecordingLine, SearchQuery, SearchResults,
+        WorkDetails,
+    },
     catalog::{Headline, PerformanceRole, WorkRole},
     edit::{EditAuthor, EditRecord, EntityRef},
+    stats::Totals,
     time_zone::TimeZoneName,
 };
 use serde::Deserialize;
@@ -207,6 +213,48 @@ struct WorkPage {
     work_roles: Vec<Choice>,
     /// The current placement, for the compare-and-set `from` fields.
     parent_id: Option<i64>,
+    /// The work's recordings side by side, most listened first.
+    performances: Vec<Performance>,
+    /// Whether the viewer is signed in (and so has a "you" column).
+    personal: bool,
+}
+
+/// One recording of a work, compared with the others.
+struct Performance {
+    line: RecordingLine,
+    /// The viewer's own listening, if any.
+    mine: Option<Totals>,
+    /// Everyone's time against the most listened recording's.
+    value: u64,
+    max: u64,
+}
+
+fn performances(
+    lines: Vec<RecordingLine>,
+    mine: &HashMap<RecordingId, Totals>,
+) -> Vec<Performance> {
+    let mut lines = lines;
+    // Most listened first; the viewer's own favourites break ties.
+    lines.sort_by_key(|l| {
+        (
+            std::cmp::Reverse(l.totals.time),
+            std::cmp::Reverse(mine.get(&l.id).map(|t| t.time)),
+            l.id,
+        )
+    });
+    let max = lines
+        .first()
+        .map_or(0, |l| l.totals.time.as_millis())
+        .max(1);
+    lines
+        .into_iter()
+        .map(|line| Performance {
+            mine: mine.get(&line.id).copied(),
+            value: line.totals.time.as_millis(),
+            max,
+            line,
+        })
+        .collect()
 }
 
 async fn work_page(
@@ -216,8 +264,15 @@ async fn work_page(
     Path(id): Path<WorkId>,
 ) -> Result<Response, WebError> {
     let lookup = app.catalog().work(id).await?;
-    let work = resolve(lookup, "work")?;
+    let mut work = resolve(lookup, "work")?;
+    let mine = match &viewer {
+        Some(viewer) => app.stats().own_recordings(viewer, work.id).await?,
+        None => HashMap::new(),
+    };
+    let performances = performances(std::mem::take(&mut work.recordings), &mine);
     render(&WorkPage {
+        performances,
+        personal: viewer.is_some(),
         chrome,
         path: format!("/work/{}", work.id),
         can: Abilities::new(viewer.as_ref(), work.locked),

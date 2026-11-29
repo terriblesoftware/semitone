@@ -50,7 +50,7 @@ pub use spotify::{
     AuthorizationRedirect, ConnectSpotifyError, ImportError, PendingAuthorization,
     SpotifyConnection, SpotifyPoller, SpotifySettings,
 };
-pub use stats::ListeningProfile;
+pub use stats::{Charts, ListeningProfile};
 pub use submissions::{Accepted, CreateTokenError, Submission};
 
 use crate::{hasher::PasswordHasher, spotify::SpotifyIntegration};

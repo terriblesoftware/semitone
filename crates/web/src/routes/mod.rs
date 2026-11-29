@@ -3,6 +3,7 @@
 mod account;
 mod admin;
 mod catalog;
+mod charts;
 mod connections;
 mod curation;
 mod export;
@@ -28,6 +29,7 @@ pub(crate) fn router() -> Router<WebState> {
         .merge(curation::routes())
         .merge(export::routes())
         .merge(reports::routes())
+        .merge(charts::routes())
         .merge(admin::routes())
         .merge(assets::routes())
         .merge(crate::api::routes())
