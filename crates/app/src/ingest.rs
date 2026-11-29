@@ -5,9 +5,9 @@ use semitone_db::{
     catalog::{self, NewSourceTrack, SourceTrackSummary},
 };
 use semitone_domain::{
-    PersonId, RecordingId,
+    PersonId, RecordingId, ReleaseId,
     catalog::{
-        Headline, PerformanceRole, Provider, ProviderArtist, ProviderRelease, ProviderTrack,
+        Headline, PerformanceRole, Provider, ProviderArtist, ProviderRelease, ProviderTrack, Title,
         WorkRole,
     },
     track_title,
@@ -66,7 +66,7 @@ impl App {
         };
         let recording = match known_recording {
             Some(recording) => recording,
-            None => create_recording(&mut tx, track).await?,
+            None => create_recording(&mut tx, track, release).await?,
         };
 
         let id = catalog::insert_source_track(
@@ -132,6 +132,7 @@ fn provider_track(track: &SpotifyTrack) -> ProviderTrack {
 async fn create_recording(
     tx: &mut Transaction,
     track: &ProviderTrack,
+    release: Option<ReleaseId>,
 ) -> Result<RecordingId, InternalError> {
     let mut composers = Vec::new();
     let mut performers = Vec::new();
@@ -211,5 +212,31 @@ async fn create_recording(
         )
         .await?;
     }
+    // A movement track joins the performance of its work on the same
+    // release: an album's movements are one performance.
+    if let (Some(_), Some(release), Some(provided)) = (&parsed.movement, release, &track.release) {
+        let known = catalog::performance_on_release(&mut **tx, whole_work, release).await?;
+        let performance = if let Some(performance) = known {
+            Some(performance)
+        } else {
+            catalog::insert_performance(&mut **tx, whole_work, &performance_title(track, provided))
+                .await?
+        };
+        if let Some(performance) = performance {
+            catalog::set_recording_performance(&mut **tx, recording, performance).await?;
+        }
+    }
     Ok(recording)
+}
+
+/// "Martha Argerich, Claudio Abbado · Prokofiev: Piano Concerto No. 3":
+/// the performers, then the release.
+fn performance_title(track: &ProviderTrack, release: &ProviderRelease) -> Title {
+    let performers: Vec<&str> = track.artists.iter().map(|a| a.name.as_str()).collect();
+    let title = if performers.is_empty() {
+        release.title.as_str().to_owned()
+    } else {
+        format!("{} · {}", performers.join(", "), release.title)
+    };
+    Title::parse(&title).unwrap_or_else(|_| release.title.clone())
 }

@@ -13,6 +13,9 @@
   {%- for credit in recording.credits %}{% if !loop.first %}, {% endif %}<a href="/artist/{{ credit.person }}">{{ credit.name }}</a>{% if credit.role.as_str() != "primary" %} ({{ credit.role.label()|lower }}){% endif %}{% endfor %}
 </p>
 {%- endif %}
+{%- if let Some((performance, title)) = recording.performance %}
+<p>Part of the performance <a href="/performance/{{ performance }}">{{ title }}</a>.</p>
+{%- endif %}
 {% call catalog::totals_stats(recording.totals) %}{% endcall %}
 
 <section class="card">
@@ -41,6 +44,17 @@
       <input type="hidden" name="from" value="{{ recording.title }}">
       <input type="hidden" name="return_to" value="{{ path }}">
       <label>Title <input name="to" value="{{ recording.title }}" maxlength="500" required></label>
+      <button type="submit">Save</button>
+    </form>
+  </details>
+  <details class="inline-edit">
+    <summary>Performance</summary>
+    <form method="post" action="/catalog/edit" class="inline-form">
+      <input type="hidden" name="op" value="set_performance">
+      <input type="hidden" name="recording" value="{{ recording.id }}">
+      <input type="hidden" name="from" value="{% if let Some((performance, _)) = recording.performance %}{{ performance }}{% endif %}">
+      <input type="hidden" name="return_to" value="{{ path }}">
+      <label>Performance <input name="to" value="{% if let Some((performance, _)) = recording.performance %}{{ performance }}{% endif %}" placeholder="Performance page link or id; blank to ungroup"></label>
       <button type="submit">Save</button>
     </form>
   </details>

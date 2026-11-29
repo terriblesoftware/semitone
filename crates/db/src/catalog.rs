@@ -5,7 +5,7 @@
 //! catalog entries.
 
 use semitone_domain::{
-    PersonId, RecordingId, ReleaseId, SourceTrackId, WorkId,
+    PerformanceId, PersonId, RecordingId, ReleaseId, SourceTrackId, WorkId,
     catalog::{
         CatalogNumber, ExternalId, Headline, ImageUrl, Isrc, Mbid, PerformanceRole, PersonName,
         Placement, Position, Provider, Title, WorkRole,
@@ -279,6 +279,61 @@ pub async fn insert_recording(
     .fetch_one(executor)
     .await?;
     Ok(RecordingId::from_raw(id))
+}
+
+/// Inserts a performance of `work`, which must be a current whole work
+/// (`None` otherwise).
+pub async fn insert_performance(
+    executor: impl PgExecutor<'_>,
+    work: WorkId,
+    title: &Title,
+) -> Result<Option<PerformanceId>, DbError> {
+    let id = sqlx::query_scalar!(
+        r#"INSERT INTO performances (work_id, title)
+           SELECT id, $2 FROM works WHERE id = $1 AND merged_into IS NULL AND parent_id IS NULL
+           RETURNING id"#,
+        work.get(),
+        title.as_str(),
+    )
+    .fetch_optional(executor)
+    .await?;
+    Ok(id.map(PerformanceId::from_raw))
+}
+
+/// The performance of `work` that already has a recording on `release`:
+/// how an album's movement tracks are grouped into one performance.
+pub async fn performance_on_release(
+    executor: impl PgExecutor<'_>,
+    work: WorkId,
+    release: ReleaseId,
+) -> Result<Option<PerformanceId>, DbError> {
+    let id = sqlx::query_scalar!(
+        r#"SELECT p.id FROM performances p
+           JOIN recordings r ON r.performance_id = p.id
+           JOIN source_tracks st ON st.recording_id = r.id
+           WHERE p.work_id = $1 AND st.release_id = $2
+           ORDER BY p.id LIMIT 1"#,
+        work.get(),
+        release.get(),
+    )
+    .fetch_optional(executor)
+    .await?;
+    Ok(id.map(PerformanceId::from_raw))
+}
+
+pub async fn set_recording_performance(
+    executor: impl PgExecutor<'_>,
+    recording: RecordingId,
+    performance: PerformanceId,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE recordings SET performance_id = $2 WHERE id = $1",
+        recording.get(),
+        performance.get()
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
 }
 
 pub async fn insert_recording_credit(

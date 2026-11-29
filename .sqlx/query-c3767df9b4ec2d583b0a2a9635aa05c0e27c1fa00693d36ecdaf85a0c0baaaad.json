@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.title::text AS \"title!\", r.work_id, w.title::text AS \"work_title!\", r.locked, r.merged_into,\n                  coalesce(t.played, 0) AS \"played!\", coalesce(t.scrobbles, 0) AS \"scrobbles!\"\n           FROM recordings r\n           JOIN works w ON w.id = r.work_id\n           LEFT JOIN recording_totals t ON t.recording_id = r.id\n           WHERE r.id = $1",
+  "query": "SELECT r.title::text AS \"title!\", r.work_id, w.title::text AS \"work_title!\", r.locked, r.merged_into,\n                  r.performance_id, p.title::text AS performance_title,\n                  coalesce(t.played, 0) AS \"played!\", coalesce(t.scrobbles, 0) AS \"scrobbles!\"\n           FROM recordings r\n           JOIN works w ON w.id = r.work_id\n           LEFT JOIN performances p ON p.id = r.performance_id\n           LEFT JOIN recording_totals t ON t.recording_id = r.id\n           WHERE r.id = $1",
   "describe": {
     "columns": [
       {
@@ -50,12 +50,29 @@
       },
       {
         "ordinal": 5,
+        "name": "performance_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "recordings",
+            "name": "performance_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "performance_title",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
         "name": "played!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 6,
+        "ordinal": 8,
         "name": "scrobbles!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -72,9 +89,11 @@
       null,
       false,
       true,
+      true,
+      null,
       null,
       null
     ]
   },
-  "hash": "4463bb7043c92988c6c6c05e6b8980c0b4c11c8685bc48a134a68be245cb69f2"
+  "hash": "c3767df9b4ec2d583b0a2a9635aa05c0e27c1fa00693d36ecdaf85a0c0baaaad"
 }

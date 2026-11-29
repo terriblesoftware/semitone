@@ -1,0 +1,56 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.title::text AS \"title!\",\n                  count(DISTINCT r.work_id) FILTER (WHERE r.work_id <> p.work_id) AS \"movements!\",\n                  coalesce(sum(t.played), 0)::bigint AS \"played!\",\n                  coalesce(sum(t.scrobbles), 0)::bigint AS \"scrobbles!\"\n           FROM performances p\n           JOIN recordings r ON r.performance_id = p.id AND r.merged_into IS NULL\n           LEFT JOIN recording_totals t ON t.recording_id = r.id\n           WHERE p.work_id = $1\n           GROUP BY p.id\n           ORDER BY 4 DESC, p.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "performances",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "movements!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "played!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "scrobbles!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "4ca977f934b9aa81cfaa69a5a86611b78b108fc4074d27d975786ca780c7efe9"
+}

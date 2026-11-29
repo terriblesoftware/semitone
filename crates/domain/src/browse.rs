@@ -51,6 +51,8 @@ pub struct RecordingLine {
     /// The work node it performs.
     pub work: WorkId,
     pub work_title: String,
+    /// The performance this recording is grouped into, if any.
+    pub performance: Option<crate::PerformanceId>,
     pub totals: Totals,
 }
 
@@ -88,6 +90,32 @@ pub struct WorkDetails {
     pub credits: Vec<WorkCredit>,
     /// Recordings of this work and of every movement within it.
     pub recordings: Vec<RecordingLine>,
+    /// Performances of this work, most listened first.
+    pub performances: Vec<PerformanceLine>,
+    pub totals: Totals,
+}
+
+/// A performance as a work's page lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PerformanceLine {
+    pub id: crate::PerformanceId,
+    pub title: String,
+    /// How many of the work's movements it has a recording of.
+    pub movements: u32,
+    pub totals: Totals,
+}
+
+/// A performance with its recordings, in movement order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PerformanceDetails {
+    pub id: crate::PerformanceId,
+    pub title: String,
+    pub work: WorkId,
+    pub work_title: String,
+    pub locked: bool,
+    pub recordings: Vec<RecordingLine>,
+    /// The work's movement count (zero for a single-movement work).
+    pub movement_count: u32,
     pub totals: Totals,
 }
 
@@ -109,6 +137,8 @@ pub struct RecordingDetails {
     pub locked: bool,
     pub credits: Vec<PerformanceCredit>,
     pub sources: Vec<SourceLine>,
+    /// The performance it is grouped into: (id, title).
+    pub performance: Option<(crate::PerformanceId, String)>,
     pub totals: Totals,
 }
 

@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 
 use semitone_domain::{
-    EditId, PersonId, RecordingId, SourceTrackId, UserId, WorkId,
+    EditId, PerformanceId, PersonId, RecordingId, SourceTrackId, UserId, WorkId,
     account::Username,
     catalog::{
         CatalogNumber, Headline, Mbid, PerformanceRole, PersonName, Placement, Title, WorkRole,
@@ -46,6 +46,9 @@ pub enum ApplyError {
     /// The change would make a work part of itself.
     #[error("a work cannot become part of itself")]
     Cycle,
+    /// A recording would belong to a performance of another work.
+    #[error("a recording can only belong to a performance of its own work")]
+    OutsidePerformance,
     /// The edit is not applied through this function (e.g. creation).
     #[error("this kind of edit cannot be applied directly")]
     Unsupported,
@@ -55,10 +58,10 @@ pub enum ApplyError {
 
 impl From<sqlx::Error> for ApplyError {
     fn from(err: sqlx::Error) -> Self {
-        if violated_constraint(&err) == Some("works_no_cycles") {
-            Self::Cycle
-        } else {
-            Self::Db(err.into())
+        match violated_constraint(&err) {
+            Some("works_no_cycles") => Self::Cycle,
+            Some("recordings_performance_within_work") => Self::OutsidePerformance,
+            _ => Self::Db(err.into()),
         }
     }
 }
@@ -107,7 +110,19 @@ pub async fn apply(conn: &mut PgConnection, edit: &CatalogEdit) -> Result<(), Ap
             link_musicbrainz(conn, *entity, *from, *to).await
         }
         CatalogEdit::Merge(target) => merge(conn, *target).await,
-        CatalogEdit::CreateWork { .. } => Err(ApplyError::Unsupported),
+        CatalogEdit::RenamePerformance {
+            performance,
+            from,
+            to,
+        } => rename_performance(conn, *performance, from, to).await,
+        CatalogEdit::SetPerformance {
+            recording,
+            from,
+            to,
+        } => set_performance(conn, *recording, *from, *to).await,
+        CatalogEdit::CreateWork { .. } | CatalogEdit::CreatePerformance { .. } => {
+            Err(ApplyError::Unsupported)
+        }
     }
 }
 
@@ -308,6 +323,46 @@ async fn move_recording(
     expect_changed(conn, r.rows_affected(), EntityRef::Recording(recording)).await
 }
 
+async fn rename_performance(
+    conn: &mut PgConnection,
+    performance: PerformanceId,
+    from: &Title,
+    to: &Title,
+) -> Result<(), ApplyError> {
+    let r = sqlx::query!(
+        "UPDATE performances SET title = $3 WHERE id = $1 AND title = $2",
+        performance.get(),
+        from.as_str(),
+        to.as_str(),
+    )
+    .execute(&mut *conn)
+    .await?;
+    expect_changed(conn, r.rows_affected(), EntityRef::Performance(performance)).await
+}
+
+/// Groups `recording` into `to`; the database refuses a performance of
+/// another work (`recordings_performance_within_work`).
+async fn set_performance(
+    conn: &mut PgConnection,
+    recording: RecordingId,
+    from: Option<PerformanceId>,
+    to: Option<PerformanceId>,
+) -> Result<(), ApplyError> {
+    if let Some(to) = to {
+        ensure_live(conn, EntityRef::Performance(to)).await?;
+    }
+    let r = sqlx::query!(
+        r#"UPDATE recordings SET performance_id = $3
+           WHERE id = $1 AND performance_id IS NOT DISTINCT FROM $2 AND merged_into IS NULL"#,
+        recording.get(),
+        from.map(PerformanceId::get),
+        to.map(PerformanceId::get),
+    )
+    .execute(&mut *conn)
+    .await?;
+    expect_changed(conn, r.rows_affected(), EntityRef::Recording(recording)).await
+}
+
 async fn match_source_track(
     conn: &mut PgConnection,
     track: SourceTrackId,
@@ -370,7 +425,9 @@ async fn link_musicbrainz(
             .execute(&mut *conn)
             .await
         }
-        EntityRef::Release(_) | EntityRef::SourceTrack(_) => return Err(ApplyError::Unsupported),
+        EntityRef::Release(_) | EntityRef::SourceTrack(_) | EntityRef::Performance(_) => {
+            return Err(ApplyError::Unsupported);
+        }
     };
     match result {
         Ok(r) => expect_changed(conn, r.rows_affected(), entity).await,
@@ -416,6 +473,15 @@ async fn set_locked(
             .execute(&mut *conn)
             .await?
         }
+        EntityRef::Performance(_) => {
+            sqlx::query!(
+                "UPDATE performances SET locked = $2 WHERE id = $1 AND locked <> $2",
+                id,
+                locked
+            )
+            .execute(&mut *conn)
+            .await?
+        }
         EntityRef::Release(_) | EntityRef::SourceTrack(_) => return Err(ApplyError::Unsupported),
     };
     expect_changed(conn, r.rows_affected(), entity).await
@@ -443,6 +509,14 @@ async fn merge_works(
     into: WorkId,
 ) -> Result<(), ApplyError> {
     let (from, into) = (from.get(), into.get());
+    // Performances of the merged work become performances of the survivor.
+    sqlx::query!(
+        "UPDATE performances SET work_id = $2 WHERE work_id = $1",
+        from,
+        into
+    )
+    .execute(&mut *conn)
+    .await?;
     sqlx::query!(
         "UPDATE recordings SET work_id = $2 WHERE work_id = $1",
         from,
@@ -711,6 +785,14 @@ async fn liveness(conn: &mut PgConnection, entity: EntityRef) -> Result<Liveness
             .fetch_optional(&mut *conn)
             .await?
         }
+        EntityRef::Performance(_) => {
+            sqlx::query_scalar!(
+                r#"SELECT NULL::bigint AS "merged_into" FROM performances WHERE id = $1"#,
+                id
+            )
+            .fetch_optional(&mut *conn)
+            .await?
+        }
     };
     Ok(match merged {
         None => Liveness::Missing,
@@ -764,10 +846,12 @@ pub async fn any_locked(
     let locked = sqlx::query_scalar!(
         r#"SELECT EXISTS (SELECT 1 FROM persons WHERE id = ANY($1) AND locked)
                OR EXISTS (SELECT 1 FROM works WHERE id = ANY($2) AND locked)
-               OR EXISTS (SELECT 1 FROM recordings WHERE id = ANY($3) AND locked) AS "locked!""#,
+               OR EXISTS (SELECT 1 FROM recordings WHERE id = ANY($3) AND locked)
+               OR EXISTS (SELECT 1 FROM performances WHERE id = ANY($4) AND locked) AS "locked!""#,
         &ids(EntityKind::Person),
         &ids(EntityKind::Work),
         &ids(EntityKind::Recording),
+        &ids(EntityKind::Performance),
     )
     .fetch_one(&mut *conn)
     .await?;

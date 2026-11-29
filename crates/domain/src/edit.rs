@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use time::{Duration, OffsetDateTime};
 
 use crate::{
-    EditId, PersonId, RecordingId, ReleaseId, SourceTrackId, UserId, WorkId,
+    EditId, PerformanceId, PersonId, RecordingId, ReleaseId, SourceTrackId, UserId, WorkId,
     account::{Permission, Role, User, Username},
     catalog::{
         CatalogNumber, Headline, Mbid, PerformanceRole, PersonName, Placement, Title, WorkRole,
@@ -33,6 +33,7 @@ pub enum EntityKind {
     Recording,
     Release,
     SourceTrack,
+    Performance,
 }
 
 /// A reference to one catalog entity.
@@ -44,6 +45,7 @@ pub enum EntityRef {
     Recording(RecordingId),
     Release(ReleaseId),
     SourceTrack(SourceTrackId),
+    Performance(PerformanceId),
 }
 
 impl EntityRef {
@@ -55,6 +57,7 @@ impl EntityRef {
             Self::Recording(_) => EntityKind::Recording,
             Self::Release(_) => EntityKind::Release,
             Self::SourceTrack(_) => EntityKind::SourceTrack,
+            Self::Performance(_) => EntityKind::Performance,
         }
     }
 
@@ -66,6 +69,7 @@ impl EntityRef {
             Self::Recording(id) => id.get(),
             Self::Release(id) => id.get(),
             Self::SourceTrack(id) => id.get(),
+            Self::Performance(id) => id.get(),
         }
     }
 }
@@ -185,6 +189,24 @@ pub enum CatalogEdit {
         title: Title,
         headline: Headline,
     },
+    /// Creates a performance of a work. Not reversible (regroup its
+    /// recordings instead; empty performances are not shown).
+    CreatePerformance {
+        performance: PerformanceId,
+        work: WorkId,
+        title: Title,
+    },
+    RenamePerformance {
+        performance: PerformanceId,
+        from: Title,
+        to: Title,
+    },
+    /// Groups a recording into a performance (or ungroups it).
+    SetPerformance {
+        recording: RecordingId,
+        from: Option<PerformanceId>,
+        to: Option<PerformanceId>,
+    },
     /// Merges one entity into another, which absorbs every reference to it;
     /// the merged entity remains only as a redirect. Not reversible yet.
     Merge(MergeTarget),
@@ -195,6 +217,43 @@ impl CatalogEdit {
     #[must_use]
     pub fn inverse(&self) -> Option<Self> {
         Some(match self.clone() {
+            Self::SetWorkCredit {
+                work,
+                person,
+                role,
+                present,
+            } => Self::SetWorkCredit {
+                work,
+                person,
+                role,
+                present: !present,
+            },
+            Self::SetRecordingCredit {
+                recording,
+                person,
+                role,
+                present,
+            } => Self::SetRecordingCredit {
+                recording,
+                person,
+                role,
+                present: !present,
+            },
+            Self::SetLocked { entity, locked } => Self::SetLocked {
+                entity,
+                locked: !locked,
+            },
+            Self::CreateWork { .. } | Self::CreatePerformance { .. } | Self::Merge(_) => {
+                return None;
+            }
+            compare_and_set => compare_and_set.swapped(),
+        })
+    }
+
+    /// A compare-and-set edit with `from` and `to` exchanged: its inverse.
+    /// Only called for compare-and-set variants.
+    fn swapped(self) -> Self {
+        match self {
             Self::RenamePerson { person, from, to } => Self::RenamePerson {
                 person,
                 from: to,
@@ -220,28 +279,6 @@ impl CatalogEdit {
                 from: to,
                 to: from,
             },
-            Self::SetWorkCredit {
-                work,
-                person,
-                role,
-                present,
-            } => Self::SetWorkCredit {
-                work,
-                person,
-                role,
-                present: !present,
-            },
-            Self::SetRecordingCredit {
-                recording,
-                person,
-                role,
-                present,
-            } => Self::SetRecordingCredit {
-                recording,
-                person,
-                role,
-                present: !present,
-            },
             Self::RenameRecording {
                 recording,
                 from,
@@ -265,17 +302,31 @@ impl CatalogEdit {
                 from: to,
                 to: from,
             },
-            Self::SetLocked { entity, locked } => Self::SetLocked {
-                entity,
-                locked: !locked,
-            },
             Self::LinkMusicBrainz { entity, from, to } => Self::LinkMusicBrainz {
                 entity,
                 from: to,
                 to: from,
             },
-            Self::CreateWork { .. } | Self::Merge(_) => return None,
-        })
+            Self::RenamePerformance {
+                performance,
+                from,
+                to,
+            } => Self::RenamePerformance {
+                performance,
+                from: to,
+                to: from,
+            },
+            Self::SetPerformance {
+                recording,
+                from,
+                to,
+            } => Self::SetPerformance {
+                recording,
+                from: to,
+                to: from,
+            },
+            other => other,
+        }
     }
 
     /// The set of entities this edit touches (for history and lock checks).
@@ -327,6 +378,19 @@ impl CatalogEdit {
                 BTreeSet::from([entity])
             }
             Self::Merge(target) => target.entities().into_iter().collect(),
+            Self::CreatePerformance {
+                performance, work, ..
+            } => BTreeSet::from([EntityRef::Performance(performance), EntityRef::Work(work)]),
+            Self::RenamePerformance { performance, .. } => {
+                BTreeSet::from([EntityRef::Performance(performance)])
+            }
+            Self::SetPerformance {
+                recording,
+                from,
+                to,
+            } => std::iter::once(EntityRef::Recording(recording))
+                .chain([from, to].into_iter().flatten().map(EntityRef::Performance))
+                .collect(),
         }
     }
 
@@ -348,9 +412,10 @@ impl CatalogEdit {
     pub fn is_noop(&self) -> bool {
         match self {
             Self::RenamePerson { from, to, .. } => from == to,
-            Self::RenameWork { from, to, .. } | Self::RenameRecording { from, to, .. } => {
-                from == to
-            }
+            Self::RenameWork { from, to, .. }
+            | Self::RenameRecording { from, to, .. }
+            | Self::RenamePerformance { from, to, .. } => from == to,
+            Self::SetPerformance { from, to, .. } => from == to,
             Self::SetCatalogNumber { from, to, .. } => from == to,
             Self::SetHeadline { from, to, .. } => from == to,
             Self::SetPlacement { from, to, .. } => from == to,
@@ -361,7 +426,8 @@ impl CatalogEdit {
             Self::SetWorkCredit { .. }
             | Self::SetRecordingCredit { .. }
             | Self::SetLocked { .. }
-            | Self::CreateWork { .. } => false,
+            | Self::CreateWork { .. }
+            | Self::CreatePerformance { .. } => false,
         }
     }
 }
@@ -436,6 +502,16 @@ impl fmt::Display for CatalogEdit {
             }
             Self::LinkMusicBrainz { to: None, .. } => write!(f, "Unlinked from MusicBrainz"),
             Self::CreateWork { title, .. } => write!(f, "Created work “{title}”"),
+            Self::CreatePerformance { title, .. } => write!(f, "Created performance “{title}”"),
+            Self::RenamePerformance { from, to, .. } => {
+                write!(f, "Renamed performance “{from}” to “{to}”")
+            }
+            Self::SetPerformance { to: Some(to), .. } => {
+                write!(f, "Grouped recording into performance #{to}")
+            }
+            Self::SetPerformance { to: None, .. } => {
+                write!(f, "Ungrouped recording from its performance")
+            }
             Self::Merge(MergeTarget::Persons { from, into }) => {
                 write!(f, "Merged person #{from} into #{into}")
             }

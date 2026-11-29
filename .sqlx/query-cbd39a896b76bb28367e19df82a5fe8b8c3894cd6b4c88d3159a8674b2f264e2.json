@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM persons WHERE id = ANY($1) AND locked)\n               OR EXISTS (SELECT 1 FROM works WHERE id = ANY($2) AND locked)\n               OR EXISTS (SELECT 1 FROM recordings WHERE id = ANY($3) AND locked)\n               OR EXISTS (SELECT 1 FROM performances WHERE id = ANY($4) AND locked) AS \"locked!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "locked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array",
+        "Int8Array",
+        "Int8Array",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "cbd39a896b76bb28367e19df82a5fe8b8c3894cd6b4c88d3159a8674b2f264e2"
+}

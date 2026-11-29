@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id FROM performances p\n           JOIN recordings r ON r.performance_id = p.id\n           JOIN source_tracks st ON st.recording_id = r.id\n           WHERE p.work_id = $1 AND st.release_id = $2\n           ORDER BY p.id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "performances",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "332a30fd82f53a72c6abc27c1b2ea5bc60880e502d58545d984b24d306d9f341"
+}

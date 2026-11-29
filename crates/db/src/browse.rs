@@ -2,11 +2,11 @@
 //! Totals come from the `*_totals` views (global listening).
 
 use semitone_domain::{
-    PersonId, ProposalId, RecordingId, SourceTrackId, WorkId,
+    PerformanceId, PersonId, ProposalId, RecordingId, SourceTrackId, WorkId,
     browse::{
-        Lookup, MergeProposal, MovementLine, PerformanceCredit, PersonDetails, PersonLine,
-        RecordingDetails, RecordingLine, SearchQuery, SearchResults, SourceLine, UnmatchedTrack,
-        WorkCredit, WorkDetails, WorkLine,
+        Lookup, MergeProposal, MovementLine, PerformanceCredit, PerformanceDetails,
+        PerformanceLine, PersonDetails, PersonLine, RecordingDetails, RecordingLine, SearchQuery,
+        SearchResults, SourceLine, UnmatchedTrack, WorkCredit, WorkDetails, WorkLine,
     },
     catalog::{ExternalId, Headline, Position},
     edit::{EntityKind, MergeTarget},
@@ -57,7 +57,7 @@ async fn recording_lines_by_ids(
     ids: &[i64],
 ) -> Result<Vec<RecordingLine>, DbError> {
     sqlx::query!(
-        r#"SELECT r.id, r.title::text AS "title!", r.work_id, w.title::text AS "work_title!",
+        r#"SELECT r.id, r.title::text AS "title!", r.work_id, w.title::text AS "work_title!", r.performance_id,
                   array(SELECT p.name::text FROM recording_headliners h JOIN persons p ON p.id = h.person_id
                         WHERE h.recording_id = r.id ORDER BY h.ordinal, p.id) AS "artists!",
                   coalesce(rt.played, 0) AS "played!", coalesce(rt.scrobbles, 0) AS "scrobbles!"
@@ -78,6 +78,7 @@ async fn recording_lines_by_ids(
             artists: r.artists,
             work: WorkId::from_raw(r.work_id),
             work_title: r.work_title,
+            performance: r.performance_id.map(PerformanceId::from_raw),
             totals: totals(r.played, r.scrobbles)?,
         })
     })
@@ -247,8 +248,10 @@ pub async fn work(
     .fetch_all(&mut *conn)
     .await?;
     let recordings = recording_lines_by_ids(conn, &recording_ids).await?;
+    let performances = performance_lines(conn, id).await?;
 
     Ok(Lookup::Found(WorkDetails {
+        performances,
         id,
         title: w.title,
         catalog_number: w.catalog_number,
@@ -273,9 +276,11 @@ pub async fn recording(
 ) -> Result<Lookup<RecordingDetails, RecordingId>, DbError> {
     let Some(r) = sqlx::query!(
         r#"SELECT r.title::text AS "title!", r.work_id, w.title::text AS "work_title!", r.locked, r.merged_into,
+                  r.performance_id, p.title::text AS performance_title,
                   coalesce(t.played, 0) AS "played!", coalesce(t.scrobbles, 0) AS "scrobbles!"
            FROM recordings r
            JOIN works w ON w.id = r.work_id
+           LEFT JOIN performances p ON p.id = r.performance_id
            LEFT JOIN recording_totals t ON t.recording_id = r.id
            WHERE r.id = $1"#,
         id.get(),
@@ -336,7 +341,90 @@ pub async fn recording(
         locked: r.locked,
         credits,
         sources,
+        performance: r
+            .performance_id
+            .map(PerformanceId::from_raw)
+            .zip(r.performance_title),
         totals: totals(r.played, r.scrobbles)?,
+    }))
+}
+
+// ---------------------------------------------------------------------------
+// Performances
+// ---------------------------------------------------------------------------
+
+/// The performances of `work` that have recordings, most listened first.
+async fn performance_lines(
+    conn: &mut PgConnection,
+    work: WorkId,
+) -> Result<Vec<PerformanceLine>, DbError> {
+    sqlx::query!(
+        r#"SELECT p.id, p.title::text AS "title!",
+                  count(DISTINCT r.work_id) FILTER (WHERE r.work_id <> p.work_id) AS "movements!",
+                  coalesce(sum(t.played), 0)::bigint AS "played!",
+                  coalesce(sum(t.scrobbles), 0)::bigint AS "scrobbles!"
+           FROM performances p
+           JOIN recordings r ON r.performance_id = p.id AND r.merged_into IS NULL
+           LEFT JOIN recording_totals t ON t.recording_id = r.id
+           WHERE p.work_id = $1
+           GROUP BY p.id
+           ORDER BY 4 DESC, p.id"#,
+        work.get(),
+    )
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .map(|p| {
+        Ok(PerformanceLine {
+            id: PerformanceId::from_raw(p.id),
+            title: p.title,
+            movements: u32::try_from(p.movements)
+                .map_err(DbError::corrupt("performance.movements"))?,
+            totals: totals(p.played, p.scrobbles)?,
+        })
+    })
+    .collect()
+}
+
+pub async fn performance(
+    conn: &mut PgConnection,
+    id: PerformanceId,
+) -> Result<Lookup<PerformanceDetails, PerformanceId>, DbError> {
+    let Some(p) = sqlx::query!(
+        r#"SELECT p.title::text AS "title!", p.work_id, w.title::text AS "work_title!", p.locked,
+                  (SELECT count(*) FROM works m WHERE m.parent_id = p.work_id AND m.merged_into IS NULL) AS "movement_count!"
+           FROM performances p JOIN works w ON w.id = p.work_id
+           WHERE p.id = $1"#,
+        id.get(),
+    )
+    .fetch_optional(&mut *conn)
+    .await?
+    else {
+        return Ok(Lookup::Missing);
+    };
+    // Movement order: by position within the work, the whole work last.
+    let recording_ids = sqlx::query_scalar!(
+        r#"SELECT r.id FROM recordings r JOIN works w ON w.id = r.work_id
+           WHERE r.performance_id = $1 AND r.merged_into IS NULL
+           ORDER BY w.position NULLS LAST, r.id"#,
+        id.get(),
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let recordings = recording_lines_by_ids(conn, &recording_ids).await?;
+    let total = recordings
+        .iter()
+        .fold(Totals::default(), |sum, r| sum + r.totals);
+    Ok(Lookup::Found(PerformanceDetails {
+        id,
+        title: p.title,
+        work: WorkId::from_raw(p.work_id),
+        work_title: p.work_title,
+        locked: p.locked,
+        recordings,
+        movement_count: u32::try_from(p.movement_count)
+            .map_err(DbError::corrupt("performance.movement_count"))?,
+        totals: total,
     }))
 }
 

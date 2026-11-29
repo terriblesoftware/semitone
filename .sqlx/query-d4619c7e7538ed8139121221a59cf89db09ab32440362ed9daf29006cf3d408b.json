@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE recordings SET performance_id = $3\n           WHERE id = $1 AND performance_id IS NOT DISTINCT FROM $2 AND merged_into IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d4619c7e7538ed8139121221a59cf89db09ab32440362ed9daf29006cf3d408b"
+}

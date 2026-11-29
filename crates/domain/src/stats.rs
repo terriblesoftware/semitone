@@ -179,6 +179,17 @@ pub struct Totals {
     pub scrobbles: ScrobbleCount,
 }
 
+impl std::ops::Add for Totals {
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self {
+        Self {
+            time: self.time + rhs.time,
+            scrobbles: self.scrobbles + rhs.scrobbles,
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Read models: what statistics queries return
 // ---------------------------------------------------------------------------

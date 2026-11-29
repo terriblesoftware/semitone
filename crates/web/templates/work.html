@@ -34,6 +34,33 @@
 </section>
 {%- endif %}
 
+{%- if let Some((heard, total)) = completion %}
+<p class="lede">You have heard {{ heard }} of {{ total }} movements.</p>
+{%- endif %}
+
+{%- if !performance_rows.is_empty() %}
+<section class="card">
+  <h2>Performances</h2>
+  {%- if performance_rows.len() > 1 %}<p class="muted">Compare whole performances: everyone's listening{% if personal %}, and yours{% endif %}.</p>{% endif %}
+  <ol class="rank-list">
+    {%- for row in performance_rows %}
+    <li>
+      <span class="rank">{{ loop.index }}</span>
+      <div class="rank-body">
+        <a class="rank-title" href="/performance/{{ row.line.id }}">{{ row.line.title }}</a>
+        {%- if !work.movements.is_empty() %}<span class="muted rank-subtitle">{{ row.line.movements }} of {{ work.movements.len() }} movements</span>{% endif %}
+        <meter value="{{ row.value }}" max="{{ row.max }}"></meter>
+      </div>
+      <span class="rank-figures tabular">
+        <strong title="{{ row.line.totals.time.exact() }}">{{ row.line.totals.time }}</strong>
+        {%- if personal %}<span class="muted">{% if let Some(mine) = row.mine %}you: {{ mine }}{% else %}not heard by you{% endif %}</span>{% endif %}
+      </span>
+    </li>
+    {%- endfor %}
+  </ol>
+</section>
+{%- endif %}
+
 <section class="card">
   <h2>Recordings</h2>
   {%- if performances.is_empty() %}
@@ -80,6 +107,17 @@
 {%- if can.edit %}
 <section class="card">
   <h2>Edit</h2>
+  {%- if work.ancestors.is_empty() %}
+  <details class="inline-edit">
+    <summary>New performance</summary>
+    <form method="post" action="/catalog/performances" class="inline-form">
+      <input type="hidden" name="work" value="{{ work.id }}">
+      <input type="hidden" name="return_to" value="{{ path }}">
+      <label>Title <input name="title" maxlength="500" required placeholder="e.g. Argerich / Abbado, BPO 1967"></label>
+      <button type="submit">Create</button>
+    </form>
+  </details>
+  {%- endif %}
   <details class="inline-edit">
     <summary>Add a movement</summary>
     <form method="post" action="/catalog/works" class="inline-form">

@@ -11,7 +11,7 @@
 use std::{collections::HashMap, str::FromStr};
 
 use semitone_domain::{
-    PersonId, RecordingId, WorkId,
+    PerformanceId, PersonId, RecordingId, WorkId,
     catalog::{
         CatalogNumber, Headline, PerformanceRole, PersonName, Placement, Position, Title, WorkRole,
     },
@@ -71,6 +71,18 @@ pub(crate) fn parse(fields: &Fields) -> Result<EditForm, Invalid> {
             recording: form.recording("recording")?,
             from: form.parsed("from", Title::parse)?,
             to: form.parsed("to", Title::parse)?,
+        },
+        "rename_performance" => CatalogEdit::RenamePerformance {
+            performance: form
+                .performance("performance")?
+                .ok_or_else(|| missing("performance"))?,
+            from: form.parsed("from", Title::parse)?,
+            to: form.parsed("to", Title::parse)?,
+        },
+        "set_performance" => CatalogEdit::SetPerformance {
+            recording: form.recording("recording")?,
+            from: form.performance("from")?,
+            to: form.performance("to")?,
         },
         "move_recording" => CatalogEdit::MoveRecording {
             recording: form.recording("recording")?,
@@ -138,6 +150,23 @@ pub(crate) fn new_work(fields: &Fields) -> Result<NewWork, Invalid> {
             })?
             .unwrap_or_default(),
         placement: form.placement("parent", "position")?,
+        reason: reason(fields)?,
+    })
+}
+
+/// A parsed performance-creation form.
+#[derive(Debug)]
+pub(crate) struct NewPerformance {
+    pub(crate) work: WorkId,
+    pub(crate) title: Title,
+    pub(crate) reason: Option<EditReason>,
+}
+
+pub(crate) fn new_performance(fields: &Fields) -> Result<NewPerformance, Invalid> {
+    let form = Form(fields);
+    Ok(NewPerformance {
+        work: form.work("work")?,
+        title: form.parsed("title", Title::parse)?,
         reason: reason(fields)?,
     })
 }
@@ -225,6 +254,13 @@ impl Form<'_> {
         self.reference(name, "artist")?
             .map(PersonId::from_raw)
             .ok_or_else(|| missing(name))
+    }
+
+    /// A performance id or link; blank means none.
+    fn performance(&self, name: &str) -> Result<Option<PerformanceId>, Invalid> {
+        Ok(self
+            .reference(name, "performance")?
+            .map(PerformanceId::from_raw))
     }
 
     fn placement(&self, parent: &str, position: &str) -> Result<Option<Placement>, Invalid> {
@@ -351,6 +387,33 @@ mod tests {
                 ("title", "x"),
                 ("parent", "7"),
                 ("position", "zero")
+            ]))
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn performance_edits() {
+        let grouped = parse(&fields(&[
+            ("op", "set_performance"),
+            ("recording", "4"),
+            ("from", ""),
+            ("to", "/performance/9"),
+        ]))
+        .unwrap();
+        assert_eq!(
+            grouped.edit,
+            CatalogEdit::SetPerformance {
+                recording: RecordingId::from_raw(4),
+                from: None,
+                to: Some(PerformanceId::from_raw(9))
+            }
+        );
+        assert!(
+            parse(&fields(&[
+                ("op", "set_performance"),
+                ("recording", "4"),
+                ("to", "/work/9")
             ]))
             .is_err()
         );

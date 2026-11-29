@@ -58,6 +58,12 @@ entity_id!(
 );
 
 entity_id!(
+    /// Identifies a performance: one rendition of a work across its
+    /// movements, grouping their recordings.
+    PerformanceId
+);
+
+entity_id!(
     /// Identifies a release (album, single, ...).
     ReleaseId
 );

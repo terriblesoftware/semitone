@@ -15,11 +15,11 @@ use axum::{
 };
 use semitone_app::{App, ListenedTo};
 use semitone_domain::{
-    EditId, PersonId, RecordingId, WorkId,
+    EditId, PerformanceId, PersonId, RecordingId, WorkId,
     account::{Permission, User},
     browse::{
-        Lookup, PersonDetails, RecordingDetails, RecordingLine, SearchQuery, SearchResults,
-        WorkDetails,
+        Lookup, PerformanceDetails, PerformanceLine, PersonDetails, RecordingDetails,
+        RecordingLine, SearchQuery, SearchResults, WorkDetails,
     },
     catalog::{Headline, PerformanceRole, WorkRole},
     edit::{EditAuthor, EditRecord, EntityRef},
@@ -46,6 +46,7 @@ pub(super) fn routes() -> Router<WebState> {
         .route("/artist/{id}", get(person_page))
         .route("/work/{id}", get(work_page))
         .route("/recording/{id}", get(recording_page))
+        .route("/performance/{id}", get(performance_page))
         .route("/{kind}/{id}/history", get(history_page))
         .route("/search", get(search_page))
 }
@@ -78,6 +79,7 @@ pub(super) fn entity_path(entity: EntityRef) -> Option<String> {
         EntityRef::Person(id) => Some(format!("/artist/{id}")),
         EntityRef::Work(id) => Some(format!("/work/{id}")),
         EntityRef::Recording(id) => Some(format!("/recording/{id}")),
+        EntityRef::Performance(id) => Some(format!("/performance/{id}")),
         EntityRef::Release(_) | EntityRef::SourceTrack(_) => None,
     }
 }
@@ -254,6 +256,48 @@ struct WorkPage {
     love: Option<LoveButton>,
     tags: TagSection,
     listeners: Vec<ListenerRow>,
+    /// Performances of this work, compared.
+    performance_rows: Vec<PerformanceRow>,
+    /// (movements the viewer heard, movement count), for a signed-in viewer
+    /// of a work with movements.
+    completion: Option<(usize, usize)>,
+}
+
+/// A performance of a work, compared with the others.
+struct PerformanceRow {
+    line: PerformanceLine,
+    mine: Option<ListeningTime>,
+    value: u64,
+    max: u64,
+}
+
+fn performance_rows(
+    lines: Vec<PerformanceLine>,
+    recordings: &[RecordingLine],
+    mine: &HashMap<RecordingId, Totals>,
+) -> Vec<PerformanceRow> {
+    let max = lines
+        .iter()
+        .map(|l| l.totals.time.as_millis())
+        .max()
+        .unwrap_or(0)
+        .max(1);
+    lines
+        .into_iter()
+        .map(|line| {
+            let own = recordings
+                .iter()
+                .filter(|r| r.performance == Some(line.id))
+                .filter_map(|r| mine.get(&r.id))
+                .fold(ListeningTime::ZERO, |sum, t| sum + t.time);
+            PerformanceRow {
+                mine: (own > ListeningTime::ZERO).then_some(own),
+                value: line.totals.time.as_millis(),
+                max,
+                line,
+            }
+        })
+        .collect()
 }
 
 /// One recording of a work, compared with the others.
@@ -306,6 +350,20 @@ async fn work_page(
         Some(viewer) => app.stats().own_recordings(viewer, work.id).await?,
         None => HashMap::new(),
     };
+    let performance_rows = performance_rows(
+        std::mem::take(&mut work.performances),
+        &work.recordings,
+        &mine,
+    );
+    let completion = (viewer.is_some() && !work.movements.is_empty()).then(|| {
+        let heard: std::collections::BTreeSet<_> = work
+            .recordings
+            .iter()
+            .filter(|r| r.work != work.id && mine.contains_key(&r.id))
+            .map(|r| r.work)
+            .collect();
+        (heard.len(), work.movements.len())
+    });
     let performances = performances(std::mem::take(&mut work.recordings), &mine);
     let love = LoveButton::for_viewer(&app, viewer.as_ref(), LoveTarget::Work(work.id)).await?;
     let tags = TagSection::load(&app, Tagged::Work(work.id), viewer.as_ref()).await?;
@@ -314,6 +372,8 @@ async fn work_page(
         .listeners(viewer.as_ref(), ListenedTo::Work(work.id))
         .await?;
     render(&WorkPage {
+        performance_rows,
+        completion,
         listeners: ListenerRow::rows(listeners),
         tags,
         love,
@@ -397,6 +457,7 @@ async fn history_page(
         "artist" => EntityRef::Person(PersonId::from_raw(id)),
         "work" => EntityRef::Work(WorkId::from_raw(id)),
         "recording" => EntityRef::Recording(RecordingId::from_raw(id)),
+        "performance" => EntityRef::Performance(PerformanceId::from_raw(id)),
         _ => return Err(WebError::NotFound),
     };
     let can_edit = viewer
@@ -412,6 +473,60 @@ async fn history_page(
         chrome,
         title: format!("History of {kind} #{id}"),
         back: entity_path(entity).unwrap_or_else(|| "/".to_owned()),
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Performances
+// ---------------------------------------------------------------------------
+
+#[derive(Template)]
+#[template(path = "performance.html")]
+struct PerformancePage {
+    chrome: Chrome,
+    path: String,
+    performance: PerformanceDetails,
+    can: Abilities,
+    /// The viewer's own time per recording, in the page's order.
+    mine: Vec<Option<ListeningTime>>,
+    /// Movements of this performance the viewer has heard, when signed in.
+    heard: Option<usize>,
+}
+
+async fn performance_page(
+    State(app): State<App>,
+    Viewer(viewer): Viewer,
+    chrome: Chrome,
+    Path(id): Path<PerformanceId>,
+) -> Result<Response, WebError> {
+    let lookup = app.catalog().performance(id).await?;
+    let performance = resolve(lookup, "performance")?;
+    let own = match &viewer {
+        Some(viewer) => Some(app.stats().own_recordings(viewer, performance.work).await?),
+        None => None,
+    };
+    let mine: Vec<_> = performance
+        .recordings
+        .iter()
+        .map(|r| own.as_ref().and_then(|own| own.get(&r.id)).map(|t| t.time))
+        .collect();
+    let heard = own.as_ref().map(|_| {
+        let movements: std::collections::BTreeSet<_> = performance
+            .recordings
+            .iter()
+            .zip(&mine)
+            .filter(|(r, time)| r.work != performance.work && time.is_some())
+            .map(|(r, _)| r.work)
+            .collect();
+        movements.len()
+    });
+    render(&PerformancePage {
+        chrome,
+        path: format!("/performance/{}", performance.id),
+        can: Abilities::new(viewer.as_ref(), performance.locked),
+        performance,
+        mine,
+        heard,
     })
 }
 

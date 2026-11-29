@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE performances SET locked = $2 WHERE id = $1 AND locked <> $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "29484b6362f3a48c8459f3b3a93b2842762ec227adfebf2ed623fefee889518d"
+}

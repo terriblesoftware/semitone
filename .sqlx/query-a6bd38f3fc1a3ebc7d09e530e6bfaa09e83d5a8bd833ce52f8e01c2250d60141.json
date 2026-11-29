@@ -1,0 +1,61 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.title::text AS \"title!\", p.work_id, w.title::text AS \"work_title!\", p.locked,\n                  (SELECT count(*) FROM works m WHERE m.parent_id = p.work_id AND m.merged_into IS NULL) AS \"movement_count!\"\n           FROM performances p JOIN works w ON w.id = p.work_id\n           WHERE p.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "work_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "performances",
+            "name": "work_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "work_title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "locked",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "performances",
+            "name": "locked"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "movement_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "a6bd38f3fc1a3ebc7d09e530e6bfaa09e83d5a8bd833ce52f8e01c2250d60141"
+}

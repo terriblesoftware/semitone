@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id FROM recordings r JOIN works w ON w.id = r.work_id\n           WHERE r.performance_id = $1 AND r.merged_into IS NULL\n           ORDER BY w.position NULLS LAST, r.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "recordings",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "028eaadc85cd13bbed3f08f6b6f0a4f94d5270294d4208ff1d6433dd8be7a482"
+}

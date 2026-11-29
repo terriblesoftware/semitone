@@ -50,7 +50,7 @@ mirror_enum!(DbPerformanceRole = "performance_role" <=> PerformanceRole {
     Primary, Featured, Soloist, Conductor, Ensemble, Choir,
 });
 mirror_enum!(DbConnectionStatus = "connection_status" <=> ConnectionStatus { Active, Revoked });
-mirror_enum!(DbEntityKind = "entity_kind" <=> EntityKind { Person, Work, Recording, Release, SourceTrack });
+mirror_enum!(DbEntityKind = "entity_kind" <=> EntityKind { Person, Work, Recording, Release, SourceTrack, Performance });
 mirror_enum!(DbEditSource = "edit_source" <=> EditSource {
     User,
     #[sqlx(rename = "musicbrainz")]

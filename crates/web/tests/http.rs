@@ -1197,6 +1197,75 @@ mod listenbrainz_api {
     }
 
     #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn performances_are_compared_on_work_pages(pool: PgPool) {
+        let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+        register(&mut browser, "listener", "").await;
+        browser
+            .post_form("/settings/tokens", &[("name", "test")])
+            .await;
+        let settings = body(browser.get("/settings").await).await;
+        let start = settings.find("smt_").unwrap();
+        let token = settings[start..start + 47].to_owned();
+        let play = |at: i64, title: &str| {
+            json!({ "listened_at": at, "track_metadata": {
+            "artist_name": "Wilhelm Kempff", "track_name": title, "release_name": "Kempff plays Beethoven",
+            "additional_info": { "duration_ms": 300_000 } } })
+        };
+        let listens = json!({ "listen_type": "import", "payload": [
+            play(1_700_000_000, "Piano Sonata No. 14: I. Adagio sostenuto"),
+            play(1_700_001_000, "Piano Sonata No. 14: II. Allegretto") ]});
+        api(
+            &mut browser,
+            "POST",
+            "/1/submit-listens",
+            Some(&token),
+            listens,
+        )
+        .await;
+
+        let search = body(browser.get("/search?q=Piano+Sonata").await).await;
+        let at = search.find(r#"href="/work/"#).unwrap() + r#"href="/work/"#.len();
+        let id: String = search[at..]
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
+        let work = body(browser.get(&format!("/work/{id}")).await).await;
+        assert!(
+            work.contains("<h2>Performances</h2>") && work.contains("2 of 2 movements"),
+            "{work}"
+        );
+        assert!(work.contains("You have heard 2 of 2 movements."));
+        let at = work.find(r#"href="/performance/"#).unwrap() + 1;
+        let link: String = work[at + 5..].chars().take_while(|c| *c != '"').collect();
+        let performance = body(browser.get(&link).await).await;
+        assert!(
+            performance.contains("Wilhelm Kempff · Kempff plays Beethoven")
+                && performance.contains("you have heard 2")
+        );
+        assert!(performance.contains("Allegretto"));
+
+        let created = browser
+            .post_form(
+                "/catalog/performances",
+                &[("work", &id), ("title", "Schiff, 2005"), ("return_to", "/")],
+            )
+            .await;
+        assert!(
+            created.headers()[header::LOCATION]
+                .to_str()
+                .unwrap()
+                .starts_with("/performance/")
+        );
+        let empty = body(
+            browser
+                .get(created.headers()[header::LOCATION].to_str().unwrap())
+                .await,
+        )
+        .await;
+        assert!(empty.contains("No recordings are grouped here yet."));
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
     async fn requests_without_a_valid_token_are_refused(pool: PgPool) {
         let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
         let body = json!({ "listen_type": "playing_now", "payload": [] });

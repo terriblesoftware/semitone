@@ -28,6 +28,6 @@ pub mod time_zone;
 pub mod track_title;
 
 pub use id::{
-    ApiTokenId, EditId, ImportId, JellyfinServerId, ListenId, PersonId, ProposalId, RecordingId,
-    ReleaseId, SourceTrackId, UserId, WorkId,
+    ApiTokenId, EditId, ImportId, JellyfinServerId, ListenId, PerformanceId, PersonId, ProposalId,
+    RecordingId, ReleaseId, SourceTrackId, UserId, WorkId,
 };

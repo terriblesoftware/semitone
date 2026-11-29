@@ -7,11 +7,11 @@ use semitone_db::{
     edits::{self, ApplyError, NewEdit, RecordError},
 };
 use semitone_domain::{
-    EditId, PersonId, ProposalId, RecordingId, WorkId,
+    EditId, PerformanceId, PersonId, ProposalId, RecordingId, WorkId,
     account::{Permission, PermissionDenied, User},
     browse::{
-        Lookup, MergeProposal, PersonDetails, RecordingDetails, SearchQuery, SearchResults,
-        UnmatchedTrack, WorkDetails,
+        Lookup, MergeProposal, PerformanceDetails, PersonDetails, RecordingDetails, SearchQuery,
+        SearchResults, UnmatchedTrack, WorkDetails,
     },
     catalog::{Headline, Placement, Title},
     edit::{CatalogEdit, EditQuota, EditReason, EditRecord, EditSource, EntityRef, MergeTarget},
@@ -48,6 +48,8 @@ pub enum EditError {
     Merged(EntityRef),
     #[error("a work cannot become part of itself")]
     Cycle,
+    #[error("a recording can only belong to a performance of its own work; regroup it first")]
+    OutsidePerformance,
     #[error("that edit cannot be undone automatically")]
     NotRevertible,
     #[error("no such edit")]
@@ -69,6 +71,7 @@ impl From<ApplyError> for EditError {
             ApplyError::NotFound(entity) => Self::NotFound(entity),
             ApplyError::Merged(entity) => Self::Merged(entity),
             ApplyError::Cycle => Self::Cycle,
+            ApplyError::OutsidePerformance => Self::OutsidePerformance,
             ApplyError::Unsupported => Self::NotRevertible,
             ApplyError::Db(db) => db.into(),
         }
@@ -173,6 +176,59 @@ impl CatalogService<'_> {
     }
 
     /// Creates a new whole work.
+    pub async fn performance(
+        self,
+        id: PerformanceId,
+    ) -> Result<Lookup<PerformanceDetails, PerformanceId>, InternalError> {
+        let mut conn = self.app.db.connection().await?;
+        Ok(browse::performance(&mut conn, id).await?)
+    }
+
+    /// Creates an (empty) performance of `work`; recordings are then
+    /// grouped into it with ordinary edits.
+    pub async fn create_performance(
+        self,
+        actor: &User,
+        work: WorkId,
+        title: Title,
+        reason: Option<EditReason>,
+    ) -> Result<PerformanceId, EditError> {
+        actor.authorize(Permission::EditCatalog)?;
+        let mut tx = self.app.db.begin().await?;
+        self.check_quota(&mut tx, actor).await?;
+        let locked = edits::any_locked(
+            &mut tx,
+            &std::collections::BTreeSet::from([EntityRef::Work(work)]),
+        )
+        .await?;
+        actor.authorize(if locked {
+            Permission::RestructureCatalog
+        } else {
+            Permission::EditCatalog
+        })?;
+        let performance = catalog::insert_performance(&mut *tx, work, &title)
+            .await?
+            .ok_or(EditError::NotFound(EntityRef::Work(work)))?;
+        let edit = CatalogEdit::CreatePerformance {
+            performance,
+            work,
+            title,
+        };
+        edits::record(
+            &mut tx,
+            &NewEdit {
+                source: EditSource::User,
+                actor: Some(actor.id),
+                edit: &edit,
+                reason: reason.as_ref(),
+                reverts: None,
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(performance)
+    }
+
     /// Creates a work, or (with `placement`) a movement of another work.
     /// Creation and placement are two edits in history, applied atomically;
     /// placing under a locked work needs an editor, as any edit to it does.

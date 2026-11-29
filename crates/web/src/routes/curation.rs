@@ -36,6 +36,7 @@ pub(super) fn routes() -> Router<WebState> {
     Router::new()
         .route("/catalog/edit", post(edit))
         .route("/catalog/works", post(create_work))
+        .route("/catalog/performances", post(create_performance))
         .route("/catalog/edits/{id}/revert", post(revert))
         .route("/catalog/proposals", post(propose))
         .route("/edit/recent", get(recent_page))
@@ -116,6 +117,42 @@ async fn create_work(
                 }
                 .as_str(),
             ))
+        }
+        Err(EditError::Internal(err)) => Err(err.into()),
+        Err(other) => {
+            Flash::alert(sentence(&other.to_string()))
+                .set(&session)
+                .await?;
+            Ok(Redirect::to(return_to.as_str()))
+        }
+    }
+}
+
+/// Creates a performance of a work, then shows it.
+async fn create_performance(
+    State(app): State<App>,
+    SignedIn(actor): SignedIn,
+    session: Session,
+    Form(fields): Form<Fields>,
+) -> Result<Redirect, WebError> {
+    let return_to = edit_form::return_to(&fields);
+    let form = match edit_form::new_performance(&fields) {
+        Ok(form) => form,
+        Err(Invalid(message)) => {
+            Flash::alert(message).set(&session).await?;
+            return Ok(Redirect::to(return_to.as_str()));
+        }
+    };
+    match app
+        .catalog()
+        .create_performance(&actor, form.work, form.title, form.reason)
+        .await
+    {
+        Ok(performance) => {
+            Flash::notice("Performance created. Group its recordings from their pages.")
+                .set(&session)
+                .await?;
+            Ok(Redirect::to(&format!("/performance/{performance}")))
         }
         Err(EditError::Internal(err)) => Err(err.into()),
         Err(other) => {
