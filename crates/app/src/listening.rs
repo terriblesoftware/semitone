@@ -5,7 +5,7 @@ use semitone_db::listening::{self, NewListen, Recorded};
 use semitone_domain::{
     UserId,
     catalog::Provider,
-    listening::{ScrobbleRule, Verdict},
+    listening::{ListenOrigin, ScrobbleRule, Verdict},
     playback::{self, EngineConfig, Snapshot},
 };
 
@@ -38,8 +38,10 @@ impl App {
                         played: finished.played,
                         track_duration: finished.track.duration,
                         scrobbled,
+                        origin: ListenOrigin::Live,
+                        estimated: false,
                     };
-                    if listening::record(&mut *tx, &listen).await? == Recorded::Overlapping {
+                    if listening::record(&mut tx, &listen).await? == Recorded::Overlapping {
                         // The engine never produces overlaps on its own; this
                         // means history was also written another way.
                         tracing::warn!(%user, ?listen, "skipping a listen that overlaps an existing one");

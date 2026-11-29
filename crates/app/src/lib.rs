@@ -18,11 +18,14 @@ mod enrich;
 mod entropy;
 mod error;
 mod hasher;
+mod identity;
 mod ingest;
+mod jellyfin;
 mod jobs;
 mod listening;
 mod spotify;
 mod stats;
+mod submissions;
 
 use semitone_db::Database;
 use semitone_domain::registration::RegistrationPolicy;
@@ -33,15 +36,22 @@ pub use admin::{AdminError, StatusChange};
 pub use catalog::{EditError, ProposeMergeError};
 pub use crypto::{InvalidSealingKey, SealingKey};
 pub use error::InternalError;
+pub use jellyfin::{
+    AddJellyfinServerError, JellyfinPoller, JellyfinServerSummary, LinkJellyfinError,
+};
+pub use semitone_db::api_tokens::ApiTokenSummary;
+pub use semitone_db::imports::ImportSummary;
+pub use semitone_db::jellyfin::JellyfinLink;
 pub use semitone_musicbrainz::Contact as MusicBrainzContact;
 pub use semitone_spotify::{
     ClientId as SpotifyClientId, ClientSecret as SpotifyClientSecret, Endpoints as SpotifyEndpoints,
 };
 pub use spotify::{
-    AuthorizationRedirect, ConnectSpotifyError, PendingAuthorization, SpotifyConnection,
-    SpotifyPoller, SpotifySettings,
+    AuthorizationRedirect, ConnectSpotifyError, ImportError, PendingAuthorization,
+    SpotifyConnection, SpotifyPoller, SpotifySettings,
 };
 pub use stats::ListeningProfile;
+pub use submissions::{Accepted, CreateTokenError, Submission};
 
 use crate::{hasher::PasswordHasher, spotify::SpotifyIntegration};
 
@@ -49,6 +59,9 @@ use crate::{hasher::PasswordHasher, spotify::SpotifyIntegration};
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub registration: RegistrationPolicy,
+    /// Seals secrets at rest (OAuth tokens, API keys). Integrations that
+    /// store secrets are only available when it is set.
+    pub sealing_key: Option<SealingKey>,
     /// The Spotify integration, if configured.
     pub spotify: Option<SpotifySettings>,
     /// Catalog enrichment from MusicBrainz, if enabled.
@@ -72,6 +85,8 @@ pub struct App {
     hasher: PasswordHasher,
     spotify: Option<SpotifyIntegration>,
     musicbrainz: Option<MusicBrainz>,
+    /// Present when a sealing key is configured.
+    sealer: Option<crypto::Sealer>,
 }
 
 impl App {
@@ -80,9 +95,22 @@ impl App {
     pub fn new(db: Database, settings: Settings) -> Result<Self, InternalError> {
         let Settings {
             registration,
+            sealing_key,
             spotify,
             musicbrainz,
         } = settings;
+        let sealer = sealing_key.as_ref().map(crypto::Sealer::new);
+        let spotify = match (spotify, &sealer) {
+            (None, _) => None,
+            (Some(settings), Some(sealer)) => {
+                Some(SpotifyIntegration::new(settings, sealer.clone())?)
+            }
+            (Some(_), None) => {
+                return Err(InternalError::Startup(
+                    "Spotify needs a sealing key for its tokens".into(),
+                ));
+            }
+        };
         let musicbrainz = musicbrainz
             .map(|mb| match mb.base {
                 Some(base) => MusicBrainz::with_base(&mb.contact, base),
@@ -96,8 +124,9 @@ impl App {
             db,
             registration,
             hasher: PasswordHasher::new()?,
-            spotify: spotify.map(SpotifyIntegration::new).transpose()?,
+            spotify,
             musicbrainz,
+            sealer,
         })
     }
 
@@ -123,6 +152,18 @@ impl App {
     #[must_use]
     pub fn spotify(&self) -> SpotifyService<'_> {
         SpotifyService { app: self }
+    }
+
+    /// Listens submitted by other players, and their API tokens.
+    #[must_use]
+    pub fn submissions(&self) -> SubmissionService<'_> {
+        SubmissionService { app: self }
+    }
+
+    /// Jellyfin servers, linked accounts, and session polling.
+    #[must_use]
+    pub fn jellyfin(&self) -> JellyfinService<'_> {
+        JellyfinService { app: self }
     }
 
     /// Background jobs (e.g. MusicBrainz enrichment).
@@ -165,8 +206,12 @@ services!(
     AdminService,
     /// See [`App::catalog`].
     CatalogService,
+    /// See [`App::jellyfin`].
+    JellyfinService,
     /// See [`App::jobs`].
     JobService,
+    /// See [`App::submissions`].
+    SubmissionService,
     /// See [`App::spotify`].
     SpotifyService,
     /// See [`App::stats`].

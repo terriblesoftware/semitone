@@ -62,7 +62,7 @@ pub(crate) struct CurrentlyPlaying {
 }
 
 #[derive(Debug, Deserialize)]
-struct Item {
+pub(crate) struct Item {
     #[serde(rename = "type")]
     kind: Option<String>,
     id: Option<String>,
@@ -130,7 +130,10 @@ impl CurrentlyPlaying {
 }
 
 impl Item {
-    fn into_track(self) -> Option<SpotifyTrack> {
+    pub(crate) fn into_track(self) -> Option<SpotifyTrack> {
+        if self.is_local {
+            return None;
+        }
         Some(SpotifyTrack {
             id: ExternalId::parse(self.id.as_deref()?).ok()?,
             title: Title::parse(self.name.as_deref()?).ok()?,
@@ -167,5 +170,36 @@ impl Album {
             title: Title::parse(self.name.as_deref()?).ok()?,
             image,
         })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct RecentlyPlayed {
+    #[serde(default)]
+    items: Vec<RecentItem>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RecentItem {
+    track: Item,
+    played_at: String,
+}
+
+impl RecentlyPlayed {
+    /// Representable plays, oldest first.
+    pub(crate) fn into_model(self) -> Vec<crate::model::RecentPlay> {
+        use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+        let mut plays: Vec<_> = self
+            .items
+            .into_iter()
+            .filter_map(|item| {
+                Some(crate::model::RecentPlay {
+                    played_at: OffsetDateTime::parse(&item.played_at, &Rfc3339).ok()?,
+                    track: item.track.into_track()?,
+                })
+            })
+            .collect();
+        plays.sort_by_key(|play| play.played_at);
+        plays
     }
 }

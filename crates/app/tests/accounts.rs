@@ -19,6 +19,7 @@ fn app(pool: PgPool, registration: RegistrationPolicy) -> App {
         Database::from_pool(pool),
         Settings {
             registration,
+            sealing_key: None,
             spotify: None,
             musicbrainz: None,
         },

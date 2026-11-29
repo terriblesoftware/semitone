@@ -1,5 +1,31 @@
 {% extends "layout.html" %}
-{% block title %}Admin{% endblock %}
+{% block title %}Admin{%- if let Some(servers) = jellyfin %}
+<section class="card" id="jellyfin">
+  <h2>Jellyfin servers</h2>
+  <p class="muted">Semitone reads each server's sessions with an API key (Dashboard → API Keys), so
+     listening in Finamp or any other Jellyfin client is tracked exactly. Users link their own
+     Jellyfin accounts in their settings.</p>
+  {%- if !servers.is_empty() %}
+  <ul class="history">
+    {%- for server in servers %}
+    <li>
+      <div><span class="rank-title">{{ server.name }}</span><span class="muted">{{ server.url }}</span></div>
+      <form method="post" action="/admin/jellyfin/{{ server.id }}/remove" class="inline">
+        <button type="submit" class="small danger">Remove</button>
+      </form>
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+  <form method="post" action="/admin/jellyfin" class="inline-form">
+    <label>Name <input name="name" placeholder="Home server" maxlength="500" required></label>
+    <label>Address <input name="url" type="url" placeholder="https://jellyfin.example.org" required></label>
+    <label>API key <input name="api_key" autocomplete="off" required></label>
+    <button type="submit">Add server</button>
+  </form>
+</section>
+{%- endif %}
+{% endblock %}
 {% block content %}
 <h1>Administration</h1>
 {%- if let Some(notice) = notice %}
@@ -69,4 +95,30 @@
   </div>
   {%- endif %}
 </section>
+{%- if let Some(servers) = jellyfin %}
+<section class="card" id="jellyfin">
+  <h2>Jellyfin servers</h2>
+  <p class="muted">Semitone reads each server's sessions with an API key (Dashboard → API Keys), so
+     listening in Finamp or any other Jellyfin client is tracked exactly. Users link their own
+     Jellyfin accounts in their settings.</p>
+  {%- if !servers.is_empty() %}
+  <ul class="history">
+    {%- for server in servers %}
+    <li>
+      <div><span class="rank-title">{{ server.name }}</span><span class="muted">{{ server.url }}</span></div>
+      <form method="post" action="/admin/jellyfin/{{ server.id }}/remove" class="inline">
+        <button type="submit" class="small danger">Remove</button>
+      </form>
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+  <form method="post" action="/admin/jellyfin" class="inline-form">
+    <label>Name <input name="name" placeholder="Home server" maxlength="500" required></label>
+    <label>Address <input name="url" type="url" placeholder="https://jellyfin.example.org" required></label>
+    <label>API key <input name="api_key" autocomplete="off" required></label>
+    <button type="submit">Add server</button>
+  </form>
+</section>
+{%- endif %}
 {% endblock %}

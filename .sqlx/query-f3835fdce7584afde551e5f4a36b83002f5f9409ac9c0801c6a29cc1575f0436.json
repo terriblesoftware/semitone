@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.user_id, l.server_id, s.name::text AS \"server_name!\", l.jellyfin_user_id::text AS \"jellyfin_user_id!\",\n                  l.jellyfin_username, l.linked_at\n           FROM jellyfin_links l JOIN jellyfin_servers s ON s.id = l.server_id\n           WHERE l.user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "jellyfin_links",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "server_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "jellyfin_links",
+            "name": "server_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "server_name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "jellyfin_user_id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "jellyfin_username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jellyfin_links",
+            "name": "jellyfin_username"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "linked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "jellyfin_links",
+            "name": "linked_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "f3835fdce7584afde551e5f4a36b83002f5f9409ac9c0801c6a29cc1575f0436"
+}

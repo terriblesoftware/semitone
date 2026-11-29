@@ -96,9 +96,11 @@ in
       example = "/run/secrets/semitone-secret-key";
       description = ''
         File containing the instance's secret key: 32 random bytes, base64
-        encoded (`head -c 32 /dev/urandom | base64`). It encrypts OAuth tokens
-        at rest, so keep it safe: losing it means users must reconnect their
-        services. Required by {option}`services.semitone.spotify.enable`.
+        encoded (`head -c 32 /dev/urandom | base64`). It encrypts secrets at
+        rest (Spotify tokens, Jellyfin API keys), so keep it safe: losing it
+        means services must be reconnected. Required by
+        {option}`services.semitone.spotify.enable`; also lets admins register
+        Jellyfin servers.
         Passed to the service as a systemd credential, never via the Nix store.
       '';
     };

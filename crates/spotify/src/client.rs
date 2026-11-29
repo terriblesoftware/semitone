@@ -1,13 +1,16 @@
 use std::{fmt, time::Duration as StdDuration};
 
 use reqwest::{Response, StatusCode, header::RETRY_AFTER};
+use semitone_domain::catalog::ExternalId;
 use serde::de::DeserializeOwned;
 use time::Duration;
 use url::Url;
 
 use crate::{
     error::SpotifyError,
-    model::{AccessToken, Playback, RefreshToken, SpotifyUser, TokenGrant},
+    model::{
+        AccessToken, Playback, RecentPlay, RefreshToken, SpotifyTrack, SpotifyUser, TokenGrant,
+    },
     oauth::{AuthorizationCode, OAuthState, PkceVerifier, SCOPES},
     wire,
 };
@@ -188,6 +191,53 @@ impl Spotify {
             status,
             detail: "user id is missing or malformed".into(),
         })
+    }
+
+    /// One track by id; `None` if Spotify does not know it (or it cannot be
+    /// represented, like a local file).
+    pub async fn track(
+        &self,
+        token: &AccessToken,
+        id: &ExternalId,
+    ) -> Result<Option<SpotifyTrack>, SpotifyError> {
+        let response = self
+            .http
+            .get(self.endpoints.api(&format!("tracks/{id}")))
+            .bearer_auth(token.expose())
+            .send()
+            .await?;
+        if matches!(
+            response.status(),
+            StatusCode::NOT_FOUND | StatusCode::BAD_REQUEST
+        ) {
+            return Ok(None);
+        }
+        let item: wire::Item = api_json(response).await?;
+        Ok(item.into_track())
+    }
+
+    /// Up to 50 most recently finished plays, optionally only those after
+    /// `after`, oldest first.
+    pub async fn recently_played(
+        &self,
+        token: &AccessToken,
+        after: Option<time::OffsetDateTime>,
+    ) -> Result<Vec<RecentPlay>, SpotifyError> {
+        let mut url = self.endpoints.api("me/player/recently-played");
+        url.query_pairs_mut().append_pair("limit", "50");
+        if let Some(after) = after {
+            let millis = after.unix_timestamp_nanos() / 1_000_000;
+            url.query_pairs_mut()
+                .append_pair("after", &millis.to_string());
+        }
+        let response = self
+            .http
+            .get(url)
+            .bearer_auth(token.expose())
+            .send()
+            .await?;
+        let recent: wire::RecentlyPlayed = api_json(response).await?;
+        Ok(recent.into_model())
     }
 
     pub async fn currently_playing(&self, token: &AccessToken) -> Result<Playback, SpotifyError> {

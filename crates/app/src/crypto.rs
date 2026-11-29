@@ -55,6 +55,8 @@ impl fmt::Debug for SealingKey {
 pub(crate) enum Purpose {
     SpotifyAccessToken(UserId),
     SpotifyRefreshToken(UserId),
+    /// A Jellyfin server's API key, bound to the server's key handle.
+    JellyfinApiKey(uuid::Uuid),
 }
 
 impl Purpose {
@@ -62,6 +64,7 @@ impl Purpose {
         match self {
             Self::SpotifyAccessToken(user) => format!("semitone/v1/spotify-access-token/{user}"),
             Self::SpotifyRefreshToken(user) => format!("semitone/v1/spotify-refresh-token/{user}"),
+            Self::JellyfinApiKey(handle) => format!("semitone/v1/jellyfin-api-key/{handle}"),
         }
     }
 }

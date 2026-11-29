@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM jellyfin_servers WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "99baa9d8fc6d3ef04cc8c6ec6da72a4817f70f186ba053cf8c2b3d27a7b9010d"
+}

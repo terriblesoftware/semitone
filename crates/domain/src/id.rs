@@ -81,3 +81,18 @@ entity_id!(
     /// Identifies a merge proposal.
     ProposalId
 );
+
+entity_id!(
+    /// Identifies one listening-history import.
+    ImportId
+);
+
+entity_id!(
+    /// Identifies an API token (not the secret itself).
+    ApiTokenId
+);
+
+entity_id!(
+    /// Identifies a registered Jellyfin server.
+    JellyfinServerId
+);

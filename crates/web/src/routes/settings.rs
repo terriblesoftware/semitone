@@ -4,15 +4,21 @@ use askama::Template;
 use axum::{
     Form, Router,
     extract::State,
+    extract::{DefaultBodyLimit, Multipart},
     http::StatusCode,
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},
 };
-use semitone_app::{App, ChangePasswordError, SpotifyConnection};
+use semitone_app::{
+    App, ChangePasswordError, CreateTokenError, ImportError, ImportSummary, JellyfinServerSummary,
+    LinkJellyfinError, SpotifyConnection,
+};
 use semitone_domain::{
+    ApiTokenId, JellyfinServerId,
     account::{DisplayName, User},
     connection::ConnectionStatus,
     credentials::{NewPassword, PasswordAttempt},
+    listening::ImportStatus,
 };
 use serde::Deserialize;
 use tower_sessions::Session;
@@ -32,7 +38,18 @@ pub(super) fn routes() -> Router<WebState> {
         .route("/settings", get(page))
         .route("/settings/profile", post(update_profile))
         .route("/settings/password", post(change_password))
+        .route("/settings/jellyfin/link", post(link_jellyfin))
+        .route("/settings/jellyfin/unlink", post(unlink_jellyfin))
+        .route("/settings/tokens", post(create_token))
+        .route("/settings/tokens/{id}/revoke", post(revoke_token))
+        .route(
+            "/settings/import/spotify",
+            post(import_spotify).layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES)),
+        )
 }
+
+/// Spotify exports are split into files of about 12 MB; allow a full set.
+const MAX_UPLOAD_BYTES: usize = 512 * 1024 * 1024;
 
 #[derive(Template)]
 #[template(path = "settings.html")]
@@ -43,6 +60,49 @@ struct SettingsPage {
     profile_errors: FieldErrors,
     password_errors: FieldErrors,
     spotify: SpotifySection,
+    imports: Vec<ImportView>,
+    tokens: Vec<TokenView>,
+    jellyfin: JellyfinSection,
+}
+
+/// The Jellyfin integration, as the settings page shows it.
+enum JellyfinSection {
+    /// No server is registered on this instance.
+    Unavailable,
+    Unlinked(Vec<JellyfinServerSummary>),
+    Linked {
+        server: String,
+        username: String,
+    },
+}
+
+/// An API token, as its owner sees it (never the secret).
+struct TokenView {
+    id: i64,
+    name: String,
+    created: String,
+    last_used: Option<String>,
+}
+
+/// One history import, as its owner sees it.
+struct ImportView {
+    started: String,
+    running: bool,
+    entries: u32,
+    imported: u32,
+    skipped: u32,
+}
+
+impl From<ImportSummary> for ImportView {
+    fn from(import: ImportSummary) -> Self {
+        Self {
+            started: format::date_time(import.created_at),
+            running: import.status == ImportStatus::Running,
+            entries: import.entries,
+            imported: import.imported,
+            skipped: import.skipped,
+        }
+    }
 }
 
 /// The state of the Spotify integration, as the settings page shows it.
@@ -94,6 +154,35 @@ impl SettingsPage {
                 app.spotify().is_enabled(),
                 app.spotify().connection(user).await?,
             ),
+            jellyfin: match app.jellyfin().link_of(user).await? {
+                Some(link) => JellyfinSection::Linked {
+                    server: link.server_name,
+                    username: link.jellyfin_username,
+                },
+                None => match app.jellyfin().servers().await? {
+                    servers if servers.is_empty() => JellyfinSection::Unavailable,
+                    servers => JellyfinSection::Unlinked(servers),
+                },
+            },
+            tokens: app
+                .submissions()
+                .tokens(user)
+                .await?
+                .into_iter()
+                .map(|t| TokenView {
+                    id: t.id.get(),
+                    name: t.name,
+                    created: format::date(t.created_at),
+                    last_used: t.last_used_at.map(format::date_time),
+                })
+                .collect(),
+            imports: app
+                .spotify()
+                .imports(user)
+                .await?
+                .into_iter()
+                .map(ImportView::from)
+                .collect(),
         })
     }
 }
@@ -186,4 +275,115 @@ async fn change_password(
     let mut page = SettingsPage::load(&app, chrome, &user).await?;
     page.password_errors = errors;
     render_with(StatusCode::UNPROCESSABLE_ENTITY, &page)
+}
+
+async fn import_spotify(
+    State(app): State<App>,
+    SignedIn(user): SignedIn,
+    session: Session,
+    mut multipart: Multipart,
+) -> Result<Response, WebError> {
+    let mut files = Vec::new();
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|_| WebError::BadRequest("Unreadable upload."))?
+    {
+        if field.name() == Some("files") {
+            let bytes = field
+                .bytes()
+                .await
+                .map_err(|_| WebError::BadRequest("Unreadable upload."))?;
+            if !bytes.is_empty() {
+                files.push(bytes.to_vec());
+            }
+        }
+    }
+    let flash = match app.spotify().import_history(&user, &files).await {
+        Ok(_) => Flash::notice(
+            "Import started. Your history fills in over the next minutes; reload to see progress.",
+        ),
+        Err(ImportError::Internal(err)) => return Err(err.into()),
+        Err(other) => Flash::alert(format::sentence(&other.to_string())),
+    };
+    flash.set(&session).await?;
+    Ok(Redirect::to("/settings#import").into_response())
+}
+
+#[derive(Deserialize)]
+struct TokenForm {
+    name: String,
+}
+
+async fn create_token(
+    State(app): State<App>,
+    SignedIn(user): SignedIn,
+    session: Session,
+    Form(form): Form<TokenForm>,
+) -> Result<Response, WebError> {
+    let flash = match app.submissions().create_token(&user, &form.name).await {
+        Ok(token) => Flash::notice(format!(
+            "Your new token is {} — copy it now; it will not be shown again.",
+            token.expose()
+        )),
+        Err(CreateTokenError::Internal(err)) => return Err(err.into()),
+        Err(other) => Flash::alert(format::sentence(&other.to_string())),
+    };
+    flash.set(&session).await?;
+    Ok(Redirect::to("/settings#tokens").into_response())
+}
+
+async fn revoke_token(
+    State(app): State<App>,
+    SignedIn(user): SignedIn,
+    session: Session,
+    axum::extract::Path(id): axum::extract::Path<ApiTokenId>,
+) -> Result<Response, WebError> {
+    if app.submissions().revoke_token(&user, id).await? {
+        Flash::notice("Token revoked. Players using it can no longer submit listens.")
+            .set(&session)
+            .await?;
+    }
+    Ok(Redirect::to("/settings#tokens").into_response())
+}
+
+#[derive(Deserialize)]
+struct JellyfinLinkForm {
+    server: JellyfinServerId,
+    username: String,
+    #[serde(default)]
+    password: String,
+}
+
+async fn link_jellyfin(
+    State(app): State<App>,
+    SignedIn(user): SignedIn,
+    session: Session,
+    Form(form): Form<JellyfinLinkForm>,
+) -> Result<Response, WebError> {
+    let flash = match app
+        .jellyfin()
+        .link(&user, form.server, &form.username, &form.password)
+        .await
+    {
+        Ok(()) => Flash::notice(
+            "Jellyfin linked. Listening in Finamp and other Jellyfin clients is now tracked.",
+        ),
+        Err(LinkJellyfinError::Internal(err)) => return Err(err.into()),
+        Err(other) => Flash::alert(format::sentence(&other.to_string())),
+    };
+    flash.set(&session).await?;
+    Ok(Redirect::to("/settings#jellyfin").into_response())
+}
+
+async fn unlink_jellyfin(
+    State(app): State<App>,
+    SignedIn(user): SignedIn,
+    session: Session,
+) -> Result<Response, WebError> {
+    app.jellyfin().unlink(&user).await?;
+    Flash::notice("Jellyfin unlinked. Your listening history is kept.")
+        .set(&session)
+        .await?;
+    Ok(Redirect::to("/settings#jellyfin").into_response())
 }

@@ -114,3 +114,11 @@ pub enum Playback {
     /// Something is playing that Semitone does not track.
     Untracked(UntrackedReason),
 }
+
+/// A track the user finished playing, from their recently-played list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecentPlay {
+    pub track: SpotifyTrack,
+    /// When it was played (Spotify reports the end of playback).
+    pub played_at: time::OffsetDateTime,
+}

@@ -31,6 +31,7 @@ impl Harness {
             Database::from_pool(pool.clone()),
             Settings {
                 registration: RegistrationPolicy::Open,
+                sealing_key: None,
                 spotify: None,
                 musicbrainz: None,
             },

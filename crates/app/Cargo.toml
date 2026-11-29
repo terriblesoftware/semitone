@@ -13,15 +13,18 @@ chacha20poly1305.workspace = true
 getrandom.workspace = true
 semitone-db.workspace = true
 semitone-domain.workspace = true
+semitone-jellyfin.workspace = true
 semitone-musicbrainz.workspace = true
 semitone-spotify.workspace = true
 serde_json.workspace = true
 serde.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 time.workspace = true
 tokio = { workspace = true, features = ["rt", "time", "macros"] }
 tracing.workspace = true
 url.workspace = true
+uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]
 serde_json.workspace = true

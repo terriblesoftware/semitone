@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        INSERT INTO spotify_accounts\n            (user_id, spotify_user_id, display_name, access_token, refresh_token, access_expires_at)\n        VALUES ($1, $2, $3, $4, $5, $6)\n        ON CONFLICT (user_id) DO UPDATE SET\n            spotify_user_id = EXCLUDED.spotify_user_id,\n            display_name = EXCLUDED.display_name,\n            access_token = EXCLUDED.access_token,\n            refresh_token = EXCLUDED.refresh_token,\n            access_expires_at = EXCLUDED.access_expires_at,\n            status = 'active',\n            last_error = NULL,\n            next_poll_at = now(),\n            connected_at = now()\n        RETURNING user_id, spotify_user_id, display_name, access_token, refresh_token,\n                  access_expires_at, status AS \"status: DbConnectionStatus\", last_error, connected_at\n        ",
+  "query": "\n        UPDATE spotify_accounts SET next_poll_at = $2\n        WHERE user_id IN (\n            SELECT user_id FROM spotify_accounts\n            WHERE status = 'active' AND next_poll_at <= $1\n            ORDER BY next_poll_at\n            LIMIT $3\n            FOR UPDATE SKIP LOCKED\n        )\n        RETURNING user_id, spotify_user_id, display_name, access_token, refresh_token,\n                  access_expires_at, status AS \"status: DbConnectionStatus\", last_error, connected_at,\n                  recent_cursor, gap_filled_at\n        ",
   "describe": {
     "columns": [
       {
@@ -111,37 +111,35 @@
             "name": "connected_at"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "recent_cursor",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "spotify_accounts",
+            "name": "recent_cursor"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "gap_filled_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "spotify_accounts",
+            "name": "gap_filled_at"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Int8",
-        {
-          "Custom": {
-            "name": "external_id",
-            "kind": {
-              "Domain": "Text"
-            }
-          }
-        },
-        "Text",
-        {
-          "Custom": {
-            "name": "sealed_secret",
-            "kind": {
-              "Domain": "Bytea"
-            }
-          }
-        },
-        {
-          "Custom": {
-            "name": "sealed_secret",
-            "kind": {
-              "Domain": "Bytea"
-            }
-          }
-        },
-        "Timestamptz"
+        "Timestamptz",
+        "Timestamptz",
+        "Int8"
       ]
     },
     "nullable": [
@@ -153,8 +151,10 @@
       false,
       false,
       true,
-      false
+      false,
+      true,
+      true
     ]
   },
-  "hash": "93d45d415867160bad4ef61a4e46c285921e36e8756531f721cfb6dceb038111"
+  "hash": "100783b5d07d9d65aba897c5fa45aee707d654ae90d3d139ddc3bfcdf6c3446f"
 }

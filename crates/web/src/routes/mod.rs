@@ -5,6 +5,7 @@ mod admin;
 mod catalog;
 mod connections;
 mod curation;
+mod export;
 mod home;
 mod profile;
 mod settings;
@@ -23,8 +24,10 @@ pub(crate) fn router() -> Router<WebState> {
         .merge(connections::routes())
         .merge(catalog::routes())
         .merge(curation::routes())
+        .merge(export::routes())
         .merge(admin::routes())
         .merge(assets::routes())
+        .merge(crate::api::routes())
         .route("/healthz", get(health))
         .fallback(not_found)
 }

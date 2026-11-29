@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH created AS (\n               INSERT INTO history_imports (user_id, provider, entries) VALUES ($1, $2, $3) RETURNING id\n           ), staged AS (\n               INSERT INTO history_import_entries (import_id, external_id, ended_at, played)\n               SELECT created.id, t.track, t.ended_at, t.played\n               FROM created, unnest($4::text[], $5::timestamptz[], $6::bigint[]) AS t (track, ended_at, played)\n           )\n           SELECT id AS \"id!\" FROM created",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "history_imports",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        {
+          "Custom": {
+            "name": "provider",
+            "kind": {
+              "Enum": [
+                "spotify",
+                "submission",
+                "jellyfin"
+              ]
+            }
+          }
+        },
+        "Int4",
+        "TextArray",
+        "TimestamptzArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ef0ab4990d9459a659455180a58b419ddc0a510df472fb955d41b60b4a40fec7"
+}

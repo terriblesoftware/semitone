@@ -8,14 +8,16 @@
 
 mod client;
 mod error;
+mod history;
 mod model;
 mod oauth;
 mod wire;
 
 pub use client::{ClientId, ClientSecret, Endpoints, InvalidEndpoint, Spotify};
 pub use error::SpotifyError;
+pub use history::{HistoryEntry, InvalidHistory, parse_history};
 pub use model::{
-    AccessToken, CurrentTrack, Playback, RefreshToken, SpotifyAlbum, SpotifyArtist, SpotifyTrack,
-    SpotifyUser, TokenGrant, UntrackedReason,
+    AccessToken, CurrentTrack, Playback, RecentPlay, RefreshToken, SpotifyAlbum, SpotifyArtist,
+    SpotifyTrack, SpotifyUser, TokenGrant, UntrackedReason,
 };
 pub use oauth::{AuthorizationCode, OAuthState, PkceVerifier, SCOPES};

@@ -3,7 +3,7 @@
 use std::time::Duration as StdDuration;
 
 use semitone_db::jobs::{self, StoredJob};
-use semitone_domain::SourceTrackId;
+use semitone_domain::{ImportId, SourceTrackId};
 use serde::{Deserialize, Serialize};
 use time::{Duration, OffsetDateTime};
 
@@ -16,12 +16,15 @@ use crate::{App, InternalError, JobService};
 pub(crate) enum Job {
     /// Look a newly seen track up in MusicBrainz and refine the catalog.
     EnrichSourceTrack { track: SourceTrackId },
+    /// Turn the next batch of a staged history import into listens.
+    ImportHistory { import: ImportId },
 }
 
 impl Job {
     const fn kind(self) -> &'static str {
         match self {
             Self::EnrichSourceTrack { .. } => "enrich.source_track",
+            Self::ImportHistory { .. } => "import.history",
         }
     }
 
@@ -29,8 +32,18 @@ impl Job {
     fn dedupe_key(self) -> String {
         match self {
             Self::EnrichSourceTrack { track } => format!("enrich.source_track:{track}"),
+            Self::ImportHistory { import } => format!("import.history:{import}"),
         }
     }
+}
+
+/// How a job run ended, when it did not fail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Progress {
+    /// The job is complete.
+    Finished,
+    /// The job did part of its work and should run again straight away.
+    More,
 }
 
 /// Attempts after which a job is abandoned.
@@ -94,11 +107,12 @@ impl JobService<'_> {
             Ok(job) => self.dispatch(job).await,
             Err(err) => {
                 tracing::error!(%kind, error = %err, "dropping a job that cannot be decoded");
-                Ok(())
+                Ok(Progress::Finished)
             }
         };
         match result {
-            Ok(()) => jobs::finish(db, id).await?,
+            Ok(Progress::Finished) => jobs::finish(db, id).await?,
+            Ok(Progress::More) => jobs::continue_at(db, id, now).await?,
             Err(err) if attempts < MAX_ATTEMPTS => {
                 // Unavailable services are expected now and then; anything else is worth a warning.
                 if !matches!(err, InternalError::Retryable(_)) {
@@ -114,9 +128,13 @@ impl JobService<'_> {
         Ok(true)
     }
 
-    async fn dispatch(self, job: Job) -> Result<(), InternalError> {
+    async fn dispatch(self, job: Job) -> Result<Progress, InternalError> {
         match job {
-            Job::EnrichSourceTrack { track } => self.app.enrich_source_track(track).await,
+            Job::EnrichSourceTrack { track } => {
+                self.app.enrich_source_track(track).await?;
+                Ok(Progress::Finished)
+            }
+            Job::ImportHistory { import } => self.app.run_history_import(import).await,
         }
     }
 }

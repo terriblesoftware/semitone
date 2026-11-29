@@ -294,3 +294,53 @@ pub async fn now_playing(
         observed_at: row.observed_at,
     }))
 }
+
+/// A page of `user`'s listens for export, oldest first, after listen `after`.
+/// Keyset pagination keeps every page an indexed range scan.
+pub async fn export_page(
+    executor: impl PgExecutor<'_>,
+    user: UserId,
+    after: Option<semitone_domain::ListenId>,
+    limit: Limit,
+) -> Result<Vec<semitone_domain::stats::ExportedListen>, DbError> {
+    use crate::enums::{DbListenOrigin, DbProvider};
+    sqlx::query!(
+        r#"SELECT l.id, l.started_at, l.ended_at, l.played, l.scrobbled, l.estimated,
+                  l.provider AS "provider: DbProvider", l.origin AS "origin: DbListenOrigin",
+                  coalesce(r.title, st.title)::text AS "title!",
+                  array(SELECT p.name::text FROM recording_headliners h JOIN persons p ON p.id = h.person_id
+                        WHERE h.recording_id = st.recording_id ORDER BY h.ordinal, p.id) AS "artists!",
+                  rel.title::text AS release, w.title::text AS work
+           FROM listens l
+           JOIN source_tracks st ON st.id = l.source_track_id
+           LEFT JOIN recordings r ON r.id = st.recording_id
+           LEFT JOIN works w ON w.id = r.work_id
+           LEFT JOIN releases rel ON rel.id = st.release_id
+           WHERE l.user_id = $1 AND l.id > $2
+           ORDER BY l.id
+           LIMIT $3"#,
+        user.get(),
+        after.map_or(0, semitone_domain::ListenId::get),
+        limit.get(),
+    )
+    .fetch_all(executor)
+    .await?
+    .into_iter()
+    .map(|r| {
+        Ok(semitone_domain::stats::ExportedListen {
+            id: semitone_domain::ListenId::from_raw(r.id),
+            started_at: r.started_at,
+            ended_at: r.ended_at,
+            played: listening_time(r.played, "listen.played")?,
+            scrobbled: r.scrobbled,
+            estimated: r.estimated,
+            provider: r.provider.into(),
+            origin: r.origin.into(),
+            title: r.title,
+            artists: r.artists,
+            release: r.release,
+            work: r.work,
+        })
+    })
+    .collect()
+}

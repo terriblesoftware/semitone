@@ -89,7 +89,9 @@
             "name": "provider",
             "kind": {
               "Enum": [
-                "spotify"
+                "spotify",
+                "submission",
+                "jellyfin"
               ]
             }
           }

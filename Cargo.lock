@@ -209,6 +209,7 @@ dependencies = [
  "matchit",
  "memchr",
  "mime",
+ "multer",
  "percent-encoding",
  "pin-project-lite",
  "serde_core",
@@ -1408,6 +1409,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "multer"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "83e87776546dc87511aa5ee218730c92b666d7264ab6ed41f9d215af9cd5224b"
+dependencies = [
+ "bytes",
+ "encoding_rs",
+ "futures-util",
+ "http",
+ "httparse",
+ "memchr",
+ "mime",
+ "spin",
+ "version_check",
+]
+
+[[package]]
 name = "multiversion_no_op"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2029,16 +2047,19 @@ dependencies = [
  "getrandom 0.4.3",
  "semitone-db",
  "semitone-domain",
+ "semitone-jellyfin",
  "semitone-musicbrainz",
  "semitone-spotify",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "thiserror",
  "time",
  "tokio",
  "tracing",
  "url",
+ "uuid",
  "wiremock",
 ]
 
@@ -2059,12 +2080,28 @@ dependencies = [
 name = "semitone-domain"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "phc",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
  "time",
  "uuid",
+]
+
+[[package]]
+name = "semitone-jellyfin"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "semitone-domain",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "url",
+ "wiremock",
 ]
 
 [[package]]
@@ -2123,10 +2160,12 @@ version = "0.1.0"
 dependencies = [
  "askama",
  "axum",
+ "futures-util",
  "semitone-app",
  "semitone-db",
  "semitone-domain",
  "serde",
+ "serde_json",
  "serde_urlencoded",
  "sqlx",
  "thiserror",
@@ -3077,6 +3116,7 @@ version = "1.29.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
 dependencies = [
+ "getrandom 0.4.3",
  "js-sys",
  "serde_core",
  "wasm-bindgen",

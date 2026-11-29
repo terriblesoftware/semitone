@@ -1,0 +1,122 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, provider AS \"provider: DbProvider\", status AS \"status: DbImportStatus\",\n                  entries, imported, skipped, created_at\n           FROM history_imports WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "history_imports",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "provider: DbProvider",
+        "type_info": {
+          "Custom": {
+            "name": "provider",
+            "kind": {
+              "Enum": [
+                "spotify",
+                "submission",
+                "jellyfin"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "history_imports",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "status: DbImportStatus",
+        "type_info": {
+          "Custom": {
+            "name": "import_status",
+            "kind": {
+              "Enum": [
+                "running",
+                "done"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "history_imports",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "entries",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "history_imports",
+            "name": "entries"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "imported",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "history_imports",
+            "name": "imported"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "skipped",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "history_imports",
+            "name": "skipped"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "history_imports",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "fede9539e4e835a269b8592c710cfc671ed45386edf7c83cc1354989f1bca1ad"
+}

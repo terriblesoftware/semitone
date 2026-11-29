@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        UPDATE spotify_accounts SET next_poll_at = $2\n        WHERE user_id IN (\n            SELECT user_id FROM spotify_accounts\n            WHERE status = 'active' AND next_poll_at <= $1\n            ORDER BY next_poll_at\n            LIMIT $3\n            FOR UPDATE SKIP LOCKED\n        )\n        RETURNING user_id, spotify_user_id, display_name, access_token, refresh_token,\n                  access_expires_at, status AS \"status: DbConnectionStatus\", last_error, connected_at\n        ",
+  "query": "\n        SELECT user_id, spotify_user_id, display_name, access_token, refresh_token,\n               access_expires_at, status AS \"status: DbConnectionStatus\", last_error, connected_at,\n                  recent_cursor, gap_filled_at\n        FROM spotify_accounts WHERE user_id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -111,12 +111,32 @@
             "name": "connected_at"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "recent_cursor",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "spotify_accounts",
+            "name": "recent_cursor"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "gap_filled_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "spotify_accounts",
+            "name": "gap_filled_at"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Timestamptz",
-        "Timestamptz",
         "Int8"
       ]
     },
@@ -129,8 +149,10 @@
       false,
       false,
       true,
-      false
+      false,
+      true,
+      true
     ]
   },
-  "hash": "b35ff6a56ac873f73614eb3c3f84161cea7da359d5babffe8fb30da84704815a"
+  "hash": "7b535474615ba664bd7e62dcd7a315f82e077354524cd2bac7eeacd11f704ec7"
 }

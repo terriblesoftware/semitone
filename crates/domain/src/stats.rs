@@ -165,6 +165,23 @@ pub struct NowPlaying {
     pub observed_at: OffsetDateTime,
 }
 
+/// One listen, as exported to its owner.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExportedListen {
+    pub id: crate::ListenId,
+    pub started_at: OffsetDateTime,
+    pub ended_at: OffsetDateTime,
+    pub played: ListeningTime,
+    pub scrobbled: bool,
+    pub estimated: bool,
+    pub provider: crate::catalog::Provider,
+    pub origin: crate::listening::ListenOrigin,
+    pub title: String,
+    pub artists: Vec<String>,
+    pub release: Option<String>,
+    pub work: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

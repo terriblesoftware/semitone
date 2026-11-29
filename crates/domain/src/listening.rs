@@ -152,6 +152,39 @@ impl Sum for ScrobbleCount {
     }
 }
 
+/// How a listen came to be known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ListenOrigin {
+    /// Observed while it happened (e.g. by polling the player).
+    Live,
+    /// Imported from a provider's own listening history (e.g. Spotify's
+    /// extended streaming history), with the provider's exact play time.
+    HistoryImport,
+    /// Submitted by a client through the API.
+    Submitted,
+    /// Recovered after an observation gap; its time is estimated.
+    GapFill,
+}
+
+impl ListenOrigin {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Live => "live",
+            Self::HistoryImport => "history_import",
+            Self::Submitted => "submitted",
+            Self::GapFill => "gap_fill",
+        }
+    }
+}
+
+/// Where an import stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ImportStatus {
+    Running,
+    Done,
+}
+
 /// What a finished listen counts as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {

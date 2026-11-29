@@ -13,6 +13,10 @@ use thiserror::Error;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Provider {
     Spotify,
+    /// Submitted through the API by another player.
+    Submission,
+    /// A Jellyfin server (including Finamp and other Jellyfin clients).
+    Jellyfin,
 }
 
 impl Provider {
@@ -20,6 +24,8 @@ impl Provider {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Spotify => "spotify",
+            Self::Submission => "submission",
+            Self::Jellyfin => "jellyfin",
         }
     }
 
@@ -27,6 +33,8 @@ impl Provider {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Spotify => "Spotify",
+            Self::Submission => "Submitted",
+            Self::Jellyfin => "Jellyfin",
         }
     }
 
@@ -35,8 +43,35 @@ impl Provider {
     pub fn item_url(self, id: &ExternalId) -> Option<String> {
         match self {
             Self::Spotify => Some(format!("https://open.spotify.com/track/{id}")),
+            Self::Submission | Self::Jellyfin => None,
         }
     }
+}
+
+/// A track as any provider describes it: the input to catalog ingestion.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderTrack {
+    pub provider: Provider,
+    pub id: ExternalId,
+    pub title: Title,
+    pub duration: crate::listening::ListeningTime,
+    pub isrc: Option<Isrc>,
+    /// Credited artists in the provider's order.
+    pub artists: Vec<ProviderArtist>,
+    pub release: Option<ProviderRelease>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderArtist {
+    pub id: ExternalId,
+    pub name: PersonName,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderRelease {
+    pub id: ExternalId,
+    pub title: Title,
+    pub image: Option<ImageUrl>,
 }
 
 /// Which credit is a work's public face (its "artist").

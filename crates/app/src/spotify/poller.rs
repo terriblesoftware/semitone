@@ -15,19 +15,17 @@ use semitone_domain::{
     listening::ListeningTime,
     playback::{Observation, PlayingTrack, Snapshot},
 };
-use semitone_spotify::{AccessToken, Playback, SpotifyError};
+use semitone_spotify::{Playback, SpotifyError};
 use time::{Duration, OffsetDateTime};
 use tokio::task::JoinSet;
 
-use super::SpotifyIntegration;
+use super::{SpotifyIntegration, TokenError};
 use crate::{App, InternalError, SpotifyService};
 
 /// Accounts claimed per round.
 const BATCH: i64 = 16;
 /// How long a claim lasts before an unfinished poll is retried elsewhere.
 const LEASE: Duration = Duration::seconds(60);
-/// Refresh access tokens this long before they expire.
-const REFRESH_MARGIN: Duration = Duration::seconds(60);
 /// How often an idle poller checks for due accounts.
 const IDLE_TICK: StdDuration = StdDuration::from_secs(1);
 
@@ -62,6 +60,15 @@ impl From<InternalError> for PollFailure {
 impl From<semitone_db::DbError> for PollFailure {
     fn from(err: semitone_db::DbError) -> Self {
         Self::Internal(err.into())
+    }
+}
+
+impl From<TokenError> for PollFailure {
+    fn from(err: TokenError) -> Self {
+        match err {
+            TokenError::Spotify(err) => err.into(),
+            TokenError::Internal(err) => Self::Internal(err),
+        }
     }
 }
 
@@ -188,17 +195,31 @@ impl SpotifyPoller {
         account: &SpotifyAccount,
         now: OffsetDateTime,
     ) -> Result<Observation, PollFailure> {
-        let mut access = if account.access_expires_at <= now + REFRESH_MARGIN {
-            self.refresh(account, now).await?
-        } else {
-            self.spotify
-                .open_access(account.user_id, &account.access_token)?
-        };
+        let mut access = self
+            .spotify
+            .access_token(&self.app.db, account, now)
+            .await?;
+        if SpotifyIntegration::gap_fill_due(account, now) {
+            // Best effort: a failure here must not stop live tracking.
+            if let Err(err) = self
+                .spotify
+                .fill_gaps(&self.app, account, &access, now)
+                .await
+            {
+                tracing::warn!(user = %account.user_id, error = ?err, "gap filling failed");
+                // Wait for the next interval rather than retrying every poll.
+                spotify_accounts::store_gap_fill(self.app.db.pool(), account.user_id, None, now)
+                    .await?;
+            }
+        }
 
         let playback = match self.spotify.client.currently_playing(&access).await {
             Err(SpotifyError::Unauthorized) => {
                 // Revoked early or clock skew: refresh once and retry.
-                access = self.refresh(account, now).await?;
+                access = self
+                    .spotify
+                    .refreshed_token(&self.app.db, account, now)
+                    .await?;
                 self.spotify.client.currently_playing(&access).await?
             }
             other => other?,
@@ -218,29 +239,6 @@ impl SpotifyPoller {
             }
             Playback::Nothing | Playback::Untracked(_) => Observation::Idle,
         })
-    }
-
-    async fn refresh(
-        &self,
-        account: &SpotifyAccount,
-        now: OffsetDateTime,
-    ) -> Result<AccessToken, PollFailure> {
-        let refresh = self
-            .spotify
-            .open_refresh(account.user_id, &account.refresh_token)?;
-        let grant = self.spotify.client.refresh(&refresh).await?;
-        let sealed = self
-            .spotify
-            .seal_grant(account.user_id, &grant, Some(&refresh), now)?;
-        spotify_accounts::store_tokens(
-            self.app.db.pool(),
-            account.user_id,
-            &sealed.access,
-            &sealed.refresh,
-            sealed.access_expires_at,
-        )
-        .await?;
-        Ok(grant.access)
     }
 }
 

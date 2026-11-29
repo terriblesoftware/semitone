@@ -36,13 +36,13 @@ impl Harness {
         let base = Url::parse(&format!("{}/", spotify.uri())).unwrap();
         let settings = Settings {
             registration: RegistrationPolicy::Open,
+            sealing_key: Some(SealingKey::from_bytes([3; 32])),
             spotify: Some(SpotifySettings {
                 client_id: ClientId::parse("client").unwrap(),
                 client_secret: ClientSecret::parse("secret").unwrap(),
                 redirect_uri: Url::parse("http://127.0.0.1:8080/connections/spotify/callback")
                     .unwrap(),
                 endpoints: Endpoints::new(base.clone(), base.join("v1/").unwrap()).unwrap(),
-                sealing_key: SealingKey::from_bytes([3; 32]),
             }),
             musicbrainz: None,
         };
@@ -460,4 +460,187 @@ async fn movements_from_separate_tracks_gather_under_one_work(pool: PgPool) {
         movements,
         [("Allegro con brio", Some(1)), ("Andante con moto", Some(2))]
     );
+}
+
+/// Runs background jobs until none are due.
+async fn drain_jobs(app: &App) {
+    for _ in 0..100 {
+        if !app
+            .jobs()
+            .run_next(OffsetDateTime::now_utc())
+            .await
+            .unwrap()
+        {
+            return;
+        }
+    }
+    panic!("jobs did not settle");
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn streaming_history_imports_exactly_and_reimports_are_skipped(pool: PgPool) {
+    let h = Harness::new(pool).await;
+    h.connect(3600).await;
+    h.spotify.reset().await;
+    for (id, title) in [
+        ("aria", "Goldberg Variations, BWV 988: Aria"),
+        ("var1", "Goldberg Variations, BWV 988: Variatio 1"),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("/v1/tracks/{id}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(track(
+                id,
+                title,
+                120_000,
+                if id == "aria" {
+                    "USSM18100116"
+                } else {
+                    "USSM18100117"
+                },
+                &[("gould", "Glenn Gould")],
+            )))
+            .expect(1) // each track is looked up once, however often it was played
+            .mount(&h.spotify)
+            .await;
+    }
+    Mock::given(method("GET"))
+        .and(path("/v1/tracks/gone"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&h.spotify)
+        .await;
+
+    let export = json!([
+        { "ts": "2024-01-01T10:02:00Z", "ms_played": 120_000, "spotify_track_uri": "spotify:track:aria" },
+        { "ts": "2024-01-01T10:03:30Z", "ms_played": 5_000, "spotify_track_uri": "spotify:track:var1" },
+        { "ts": "2024-01-02T09:01:30Z", "ms_played": 90_500, "spotify_track_uri": "spotify:track:var1" },
+        { "ts": "2024-01-03T09:00:00Z", "ms_played": 60_000, "spotify_track_uri": "spotify:track:gone" },
+        { "ts": "2024-01-03T12:00:00Z", "ms_played": 60_000, "spotify_track_uri": null, "episode_name": "A podcast" }
+    ]);
+    let file = serde_json::to_vec(&export).unwrap();
+    h.app
+        .spotify()
+        .import_history(&h.user, std::slice::from_ref(&file))
+        .await
+        .unwrap();
+    drain_jobs(&h.app).await;
+
+    let profile = h
+        .app
+        .stats()
+        .profile(&h.user, Period::AllTime, Metric::Time)
+        .await
+        .unwrap();
+    // 2:00 + 1:30.5 exactly; the 5 s skip and the vanished track are left out.
+    assert_eq!(profile.lifetime.time, ListeningTime::from_millis(210_500));
+    assert_eq!(profile.lifetime.scrobbles.get(), 2);
+    let [import] = &h.app.spotify().imports(&h.user).await.unwrap()[..] else {
+        panic!("one import")
+    };
+    assert_eq!((import.entries, import.imported, import.skipped), (4, 2, 2));
+    assert_eq!(
+        import.status,
+        semitone_domain::listening::ImportStatus::Done
+    );
+    // The imported tracks went through normal ingestion: one symphony-style work.
+    assert_eq!(profile.top_works.len(), 1);
+
+    // Uploading the same export again adds nothing.
+    h.app
+        .spotify()
+        .import_history(&h.user, &[file])
+        .await
+        .unwrap();
+    drain_jobs(&h.app).await;
+    let again = h
+        .app
+        .stats()
+        .profile(&h.user, Period::AllTime, Metric::Time)
+        .await
+        .unwrap();
+    assert_eq!(again.lifetime.time, profile.lifetime.time);
+    let latest = &h.app.spotify().imports(&h.user).await.unwrap()[0];
+    assert_eq!((latest.imported, latest.skipped), (0, 4));
+    h.spotify.verify().await;
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn imports_need_a_connection_and_a_real_export(pool: PgPool) {
+    let h = Harness::new(pool).await;
+    let file = br#"[{"ts":"2024-01-01T10:00:00Z","ms_played":1000,"spotify_track_uri":"spotify:track:a"}]"#.to_vec();
+    assert!(matches!(
+        h.app.spotify().import_history(&h.user, &[file]).await,
+        Err(semitone_app::ImportError::NotConnected)
+    ));
+    h.connect(3600).await;
+    assert!(matches!(
+        h.app
+            .spotify()
+            .import_history(&h.user, &[b"{\"not\": \"history\"}".to_vec()])
+            .await,
+        Err(semitone_app::ImportError::Invalid(_))
+    ));
+    assert!(matches!(
+        h.app
+            .spotify()
+            .import_history(&h.user, &[b"[]".to_vec()])
+            .await,
+        Err(semitone_app::ImportError::Empty)
+    ));
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn missed_plays_are_estimated_until_measured(pool: PgPool) {
+    let h = Harness::new(pool).await;
+    h.connect(3600).await;
+    let played_at = OffsetDateTime::now_utc() - Duration::days(1);
+    let played_at_text = played_at
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap();
+    let old = track(
+        "old",
+        "An Old Favourite",
+        120_000,
+        "GBUM71029604",
+        &[("artist", "Artist")],
+    );
+
+    // Nothing is playing now, but Spotify remembers a play from yesterday.
+    h.now_playing("access-1", None).await;
+    Mock::given(method("GET"))
+        .and(path("/v1/me/player/recently-played"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "items": [{ "track": old, "played_at": played_at_text }]
+        })))
+        .expect(1) // read once per interval, not every poll
+        .mount(&h.spotify)
+        .await;
+    h.poll(start()).await;
+    h.poll(start() + Duration::seconds(30)).await;
+    h.spotify.verify().await;
+
+    // Recorded as an estimate: the whole track is assumed played.
+    let profile = h
+        .app
+        .stats()
+        .profile(&h.user, Period::AllTime, Metric::Time)
+        .await
+        .unwrap();
+    assert_eq!(profile.lifetime.time, ListeningTime::from_secs(120));
+
+    // The streaming history then measures it at 1:40: the measurement wins.
+    let export = json!([{ "ts": played_at_text, "ms_played": 100_000, "spotify_track_uri": "spotify:track:old" }]);
+    h.app
+        .spotify()
+        .import_history(&h.user, &[serde_json::to_vec(&export).unwrap()])
+        .await
+        .unwrap();
+    drain_jobs(&h.app).await;
+    let profile = h
+        .app
+        .stats()
+        .profile(&h.user, Period::AllTime, Metric::Time)
+        .await
+        .unwrap();
+    assert_eq!(profile.lifetime.time, ListeningTime::from_secs(100));
+    assert_eq!(profile.recent.len(), 1, "replaced, not added");
 }

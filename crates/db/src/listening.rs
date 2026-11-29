@@ -3,16 +3,16 @@
 use semitone_domain::{
     ListenId, SourceTrackId, UserId,
     catalog::Provider,
-    listening::ListeningTime,
+    listening::{ListenOrigin, ListeningTime},
     playback::{ActiveListen, PlayingTrack},
 };
-use sqlx::PgExecutor;
+use sqlx::{Acquire as _, PgConnection, PgExecutor};
 use time::OffsetDateTime;
 
 use crate::{
     DbError,
     convert::{listening_time, millis},
-    enums::DbProvider,
+    enums::{DbListenOrigin, DbProvider},
     error::violated_constraint,
 };
 
@@ -26,6 +26,9 @@ pub struct NewListen {
     pub played: ListeningTime,
     pub track_duration: ListeningTime,
     pub scrobbled: bool,
+    pub origin: ListenOrigin,
+    /// Whether `played` is an estimate rather than a measurement.
+    pub estimated: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,15 +39,32 @@ pub enum Recorded {
     Overlapping,
 }
 
-pub async fn record(
-    executor: impl PgExecutor<'_>,
-    listen: &NewListen,
-) -> Result<Recorded, DbError> {
+/// Records a listen. **Measurements replace estimates**: recording a
+/// measured listen first removes any *estimated* listens it overlaps (e.g.
+/// gap-filled plays now covered by an exact history import). Overlaps with
+/// other measured listens are refused, under a savepoint, so a refused
+/// listen leaves everything as it was.
+pub async fn record(conn: &mut PgConnection, listen: &NewListen) -> Result<Recorded, DbError> {
+    let mut savepoint = conn.begin().await?;
+    if !listen.estimated {
+        sqlx::query!(
+            r#"DELETE FROM listens
+               WHERE user_id = $1 AND provider = $2 AND estimated
+                 AND tstzrange(started_at, ended_at) && tstzrange($3, $4)"#,
+            listen.user.get(),
+            DbProvider::from(listen.provider) as DbProvider,
+            listen.started_at,
+            listen.ended_at,
+        )
+        .execute(&mut *savepoint)
+        .await?;
+    }
     let result = sqlx::query_scalar!(
         r#"
         INSERT INTO listens
-            (user_id, source_track_id, provider, started_at, ended_at, played, track_duration, scrobbled)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            (user_id, source_track_id, provider, started_at, ended_at, played, track_duration, scrobbled,
+             origin, estimated)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
         RETURNING id
         "#,
         listen.user.get(),
@@ -55,13 +75,19 @@ pub async fn record(
         millis(listen.played),
         millis(listen.track_duration),
         listen.scrobbled,
+        DbListenOrigin::from(listen.origin) as DbListenOrigin,
+        listen.estimated,
     )
-    .fetch_one(executor)
+    .fetch_one(&mut *savepoint)
     .await;
 
     match result {
-        Ok(id) => Ok(Recorded::Inserted(ListenId::from_raw(id))),
+        Ok(id) => {
+            savepoint.commit().await?;
+            Ok(Recorded::Inserted(ListenId::from_raw(id)))
+        }
         Err(err) if violated_constraint(&err) == Some("listens_no_overlap") => {
+            savepoint.rollback().await?;
             Ok(Recorded::Overlapping)
         }
         Err(err) => Err(err.into()),

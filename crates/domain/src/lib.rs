@@ -8,6 +8,7 @@
 mod id;
 
 pub mod account;
+pub mod api_token;
 pub mod browse;
 pub mod catalog;
 pub mod connection;
@@ -21,5 +22,6 @@ pub mod stats;
 pub mod track_title;
 
 pub use id::{
-    EditId, ListenId, PersonId, ProposalId, RecordingId, ReleaseId, SourceTrackId, UserId, WorkId,
+    ApiTokenId, EditId, ImportId, JellyfinServerId, ListenId, PersonId, ProposalId, RecordingId,
+    ReleaseId, SourceTrackId, UserId, WorkId,
 };

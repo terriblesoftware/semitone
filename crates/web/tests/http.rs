@@ -12,6 +12,7 @@ use semitone_app::{
 use semitone_db::Database;
 use semitone_domain::registration::RegistrationPolicy;
 use semitone_web::{PublicUrl, Web, WebConfig};
+use serde_json::json;
 use sqlx::PgPool;
 use tower::ServiceExt as _;
 
@@ -38,6 +39,7 @@ impl Browser {
             Database::from_pool(pool),
             Settings {
                 registration,
+                sealing_key: Some(SealingKey::from_bytes([1; 32])),
                 spotify,
                 musicbrainz: None,
             },
@@ -311,7 +313,6 @@ fn offline_spotify() -> SpotifySettings {
         redirect_uri: url::Url::parse("http://127.0.0.1:8080/connections/spotify/callback")
             .unwrap(),
         endpoints: SpotifyEndpoints::new(base.clone(), base).unwrap(),
-        sealing_key: SealingKey::from_bytes([1; 32]),
     }
 }
 
@@ -591,5 +592,191 @@ mod catalog_pages {
             browser.get("/artist/999999").await.status(),
             StatusCode::NOT_FOUND
         );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ListenBrainz-compatible API
+// ---------------------------------------------------------------------------
+
+mod listenbrainz_api {
+    use super::*;
+
+    async fn api(
+        browser: &mut Browser,
+        method: &str,
+        path: &str,
+        token: Option<&str>,
+        body: serde_json::Value,
+    ) -> (StatusCode, serde_json::Value) {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::HOST, "semitone.test");
+        if let Some(token) = token {
+            request = request.header(header::AUTHORIZATION, format!("Token {token}"));
+        }
+        let request = request
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = browser.send(request).await;
+        let status = response.status();
+        (
+            status,
+            serde_json::from_str(&super::body(response).await).unwrap(),
+        )
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn players_submit_listens_with_a_token(pool: PgPool) {
+        let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+        register(&mut browser, "listener", "").await;
+        browser
+            .post_form("/settings/tokens", &[("name", "Navidrome")])
+            .await;
+        let settings = body(browser.get("/settings").await).await;
+        let start = settings.find("smt_").expect("the new token is shown once");
+        let token = settings[start..start + 47].to_owned();
+        assert!(
+            !body(browser.get("/settings").await).await.contains(&token),
+            "…and only once"
+        );
+
+        let (status, valid) = api(
+            &mut browser,
+            "GET",
+            &format!("/1/validate-token?token={token}"),
+            None,
+            json!(null),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(valid["valid"], true);
+        assert_eq!(valid["user_name"], "listener");
+
+        let listens = json!({
+            "listen_type": "import",
+            "payload": [
+                { "listened_at": 1_700_000_000, "track_metadata": {
+                    "artist_name": "Glenn Gould", "track_name": "Aria", "release_name": "Goldberg Variations",
+                    "additional_info": { "duration_ms": 184_733 } } },
+                { "listened_at": 1_700_000_300, "track_metadata": {
+                    "artist_name": "Glenn Gould", "track_name": "Variatio 1",
+                    "additional_info": { "duration": 120 } } },
+                { "listened_at": 1_700_000_600, "track_metadata": {
+                    "artist_name": "Glenn Gould", "track_name": "No length given" } }
+            ]
+        });
+        let (status, ok) = api(
+            &mut browser,
+            "POST",
+            "/1/submit-listens",
+            Some(&token),
+            listens.clone(),
+        )
+        .await;
+        assert_eq!((status, ok), (StatusCode::OK, json!({ "status": "ok" })));
+        // A player retrying the same batch changes nothing.
+        api(
+            &mut browser,
+            "POST",
+            "/1/submit-listens",
+            Some(&token),
+            listens,
+        )
+        .await;
+
+        let profile = body(browser.get("/user/listener").await).await;
+        assert!(profile.contains("5:04"), "3:04.7 + 2:00 listened, once"); // 304.7 s
+        assert!(profile.contains("Aria"));
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn listening_history_exports_as_csv_and_json_lines(pool: PgPool) {
+        let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+        register(&mut browser, "listener", "").await;
+        browser
+            .post_form("/settings/tokens", &[("name", "export test")])
+            .await;
+        let settings = body(browser.get("/settings").await).await;
+        let start = settings.find("smt_").unwrap();
+        let token = settings[start..start + 47].to_owned();
+        let listens = json!({ "listen_type": "import", "payload": [
+            { "listened_at": 1_700_000_000, "track_metadata": { "artist_name": "Glenn Gould",
+              "track_name": "Goldberg Variations, BWV 988: Aria", "additional_info": { "duration_ms": 184_733 } } },
+            { "listened_at": 1_700_000_300, "track_metadata": { "artist_name": "=cmd", "track_name": "Song",
+              "additional_info": { "duration_ms": 60_000 } } }
+        ]});
+        api(
+            &mut browser,
+            "POST",
+            "/1/submit-listens",
+            Some(&token),
+            listens,
+        )
+        .await;
+
+        let csv = browser.get("/settings/export/listens.csv").await;
+        assert_eq!(
+            csv.headers()[header::CONTENT_TYPE],
+            "text/csv; charset=utf-8"
+        );
+        assert!(
+            csv.headers()[header::CONTENT_DISPOSITION]
+                .to_str()
+                .unwrap()
+                .contains("attachment")
+        );
+        let csv = body(csv).await;
+        let lines: Vec<_> = csv.lines().collect();
+        assert_eq!(lines.len(), 3, "header + 2 listens");
+        assert!(lines[0].starts_with("started_at,ended_at,played_ms"));
+        assert!(
+            lines[1].contains(",184733,")
+                && lines[1].contains("\"Goldberg Variations, BWV 988: Aria\"")
+        );
+        assert!(
+            lines[2].contains(",'=cmd,"),
+            "formula-like fields are defused"
+        );
+
+        let jsonl = body(browser.get("/settings/export/listens.jsonl").await).await;
+        let first: serde_json::Value = serde_json::from_str(jsonl.lines().next().unwrap()).unwrap();
+        assert_eq!(first["played_ms"], 184_733);
+        assert_eq!(first["origin"], "submitted");
+        assert_eq!(first["estimated"], true);
+        assert_eq!(
+            browser.get("/settings/export/listens.xml").await.status(),
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn requests_without_a_valid_token_are_refused(pool: PgPool) {
+        let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+        let body = json!({ "listen_type": "playing_now", "payload": [] });
+        let (status, error) = api(
+            &mut browser,
+            "POST",
+            "/1/submit-listens",
+            None,
+            body.clone(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(error["code"], 401);
+        let fake = format!("smt_{}", "a".repeat(43));
+        let (status, _) = api(&mut browser, "POST", "/1/submit-listens", Some(&fake), body).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let (_, valid) = api(
+            &mut browser,
+            "GET",
+            &format!("/1/validate-token?token={fake}"),
+            None,
+            json!(null),
+        )
+        .await;
+        assert_eq!(valid["valid"], false);
     }
 }

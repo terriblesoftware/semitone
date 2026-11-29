@@ -22,6 +22,9 @@ pub struct SpotifyAccount {
     pub status: ConnectionStatus,
     pub last_error: Option<String>,
     pub connected_at: OffsetDateTime,
+    /// The newest recently-played entry already processed by gap filling.
+    pub recent_cursor: Option<OffsetDateTime>,
+    pub gap_filled_at: Option<OffsetDateTime>,
 }
 
 struct AccountRecord {
@@ -34,6 +37,8 @@ struct AccountRecord {
     status: DbConnectionStatus,
     last_error: Option<String>,
     connected_at: OffsetDateTime,
+    recent_cursor: Option<OffsetDateTime>,
+    gap_filled_at: Option<OffsetDateTime>,
 }
 
 impl TryFrom<AccountRecord> for SpotifyAccount {
@@ -51,6 +56,8 @@ impl TryFrom<AccountRecord> for SpotifyAccount {
             status: r.status.into(),
             last_error: r.last_error,
             connected_at: r.connected_at,
+            recent_cursor: r.recent_cursor,
+            gap_filled_at: r.gap_filled_at,
         })
     }
 }
@@ -95,7 +102,8 @@ pub async fn link(
             next_poll_at = now(),
             connected_at = now()
         RETURNING user_id, spotify_user_id, display_name, access_token, refresh_token,
-                  access_expires_at, status AS "status: DbConnectionStatus", last_error, connected_at
+                  access_expires_at, status AS "status: DbConnectionStatus", last_error, connected_at,
+                  recent_cursor, gap_filled_at
         "#,
         link.user_id.get(),
         link.spotify_user_id.as_str(),
@@ -124,7 +132,8 @@ pub async fn find(
         AccountRecord,
         r#"
         SELECT user_id, spotify_user_id, display_name, access_token, refresh_token,
-               access_expires_at, status AS "status: DbConnectionStatus", last_error, connected_at
+               access_expires_at, status AS "status: DbConnectionStatus", last_error, connected_at,
+                  recent_cursor, gap_filled_at
         FROM spotify_accounts WHERE user_id = $1
         "#,
         user.get(),
@@ -167,7 +176,8 @@ pub async fn claim_due(
             FOR UPDATE SKIP LOCKED
         )
         RETURNING user_id, spotify_user_id, display_name, access_token, refresh_token,
-                  access_expires_at, status AS "status: DbConnectionStatus", last_error, connected_at
+                  access_expires_at, status AS "status: DbConnectionStatus", last_error, connected_at,
+                  recent_cursor, gap_filled_at
         "#,
         now,
         lease_until,
@@ -231,6 +241,24 @@ pub async fn mark_revoked(
         "UPDATE spotify_accounts SET status = 'revoked', last_error = $2 WHERE user_id = $1",
         user.get(),
         reason,
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+/// Records that gap filling ran at `at`, having read up to `cursor`.
+pub async fn store_gap_fill(
+    executor: impl PgExecutor<'_>,
+    user: UserId,
+    cursor: Option<OffsetDateTime>,
+    at: OffsetDateTime,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE spotify_accounts SET recent_cursor = coalesce($2, recent_cursor), gap_filled_at = $3 WHERE user_id = $1",
+        user.get(),
+        cursor,
+        at,
     )
     .execute(executor)
     .await?;

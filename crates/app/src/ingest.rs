@@ -6,7 +6,10 @@ use semitone_db::{
 };
 use semitone_domain::{
     PersonId, RecordingId,
-    catalog::{Headline, PerformanceRole, Provider, WorkRole},
+    catalog::{
+        Headline, PerformanceRole, Provider, ProviderArtist, ProviderRelease, ProviderTrack,
+        WorkRole,
+    },
     track_title,
 };
 use semitone_spotify::SpotifyTrack;
@@ -14,13 +17,21 @@ use semitone_spotify::SpotifyTrack;
 use crate::{App, InternalError, jobs::Job};
 
 impl App {
-    /// The source track for a Spotify item, creating it (and, if needed, its
-    /// recording, work, credits and release) on first sight.
+    /// The source track for a Spotify item; see [`Self::ingest_track`].
     pub(crate) async fn ingest_spotify_track(
         &self,
         track: &SpotifyTrack,
     ) -> Result<SourceTrackSummary, InternalError> {
-        let provider = Provider::Spotify;
+        self.ingest_track(&provider_track(track)).await
+    }
+
+    /// The source track for a provider's item, creating it (and, if needed,
+    /// its recording, work, credits and release) on first sight.
+    pub(crate) async fn ingest_track(
+        &self,
+        track: &ProviderTrack,
+    ) -> Result<SourceTrackSummary, InternalError> {
+        let provider = track.provider;
         // Fast path: almost every observation is of a known item.
         if let Some(known) = catalog::find_source_track(self.db.pool(), provider, &track.id).await?
         {
@@ -34,14 +45,14 @@ impl App {
             return Ok(known);
         }
 
-        let release = match &track.album {
-            Some(album) => Some(
+        let release = match &track.release {
+            Some(release) => Some(
                 catalog::find_or_create_release(
                     &mut *tx,
                     provider,
-                    &album.id,
-                    &album.title,
-                    album.image.as_ref(),
+                    &release.id,
+                    &release.title,
+                    release.image.as_ref(),
                 )
                 .await?,
             ),
@@ -73,7 +84,7 @@ impl App {
         .await?;
         tx.commit().await?;
 
-        tracing::debug!(source_track = %id, title = %track.title, "ingested new Spotify track");
+        tracing::debug!(source_track = %id, title = %track.title, ?provider, "ingested new track");
         if self.musicbrainz.is_some() && track.isrc.is_some() {
             self.enqueue(Job::EnrichSourceTrack { track: id }).await?;
         }
@@ -84,10 +95,34 @@ impl App {
     }
 }
 
+/// Spotify's view of a track, in provider-neutral terms.
+fn provider_track(track: &SpotifyTrack) -> ProviderTrack {
+    ProviderTrack {
+        provider: Provider::Spotify,
+        id: track.id.clone(),
+        title: track.title.clone(),
+        duration: track.duration,
+        isrc: track.isrc.clone(),
+        artists: track
+            .artists
+            .iter()
+            .map(|a| ProviderArtist {
+                id: a.id.clone(),
+                name: a.name.clone(),
+            })
+            .collect(),
+        release: track.album.as_ref().map(|a| ProviderRelease {
+            id: a.id.clone(),
+            title: a.title.clone(),
+            image: a.image.clone(),
+        }),
+    }
+}
+
 /// Creates a recording (and, if needed, its work) for a track never seen
 /// before.
 ///
-/// Spotify credits everyone as a flat list of "artists". Artists already
+/// Providers credit everyone as a flat list of "artists". Artists already
 /// known as composers are credited as the work's composers (and the work is
 /// headlined by them); everyone else performed the recording. The title is
 /// parsed for classical structure: `Symphony No. 5, Op. 67: I. Allegro`
@@ -96,13 +131,13 @@ impl App {
 /// later without touching any listen.
 async fn create_recording(
     tx: &mut Transaction,
-    track: &SpotifyTrack,
+    track: &ProviderTrack,
 ) -> Result<RecordingId, InternalError> {
     let mut composers = Vec::new();
     let mut performers = Vec::new();
     for (ordinal, artist) in (0..=u8::MAX).zip(&track.artists) {
         let person =
-            catalog::find_or_create_person(&mut **tx, Provider::Spotify, &artist.id, &artist.name)
+            catalog::find_or_create_person(&mut **tx, track.provider, &artist.id, &artist.name)
                 .await?;
         let side = if catalog::is_composer(&mut **tx, person).await? {
             &mut composers

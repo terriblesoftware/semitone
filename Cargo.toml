@@ -22,6 +22,7 @@ missing_errors_doc = "allow"
 # Internal crates
 semitone-domain = { path = "crates/domain" }
 semitone-db = { path = "crates/db" }
+semitone-jellyfin = { path = "crates/jellyfin" }
 semitone-musicbrainz = { path = "crates/musicbrainz" }
 semitone-app = { path = "crates/app" }
 semitone-spotify = { path = "crates/spotify" }
@@ -33,8 +34,9 @@ argon2 = "0.6"
 askama = "0.16"
 base64 = "0.22"
 chacha20poly1305 = "0.11"
-axum = "0.8"
+axum = { version = "0.8", features = ["multipart"] }
 figment = { version = "0.10", features = ["toml", "env"] }
+futures-util = "0.3"
 getrandom = "0.4"
 phc = "0.6"
 reqwest = { version = "0.13", features = ["json", "form", "query"] }
@@ -44,7 +46,7 @@ sha2 = "0.11"
 serde_urlencoded = "0.7"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "migrate", "time", "macros", "json", "uuid"] }
 thiserror = "2"
-time = { version = "0.3", features = ["serde", "formatting", "macros"] }
+time = { version = "0.3", features = ["serde", "formatting", "parsing", "macros"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
 tower = "0.5"
 tower-http = { version = "0.7", features = ["trace", "compression-gzip", "timeout", "set-header", "csrf"] }

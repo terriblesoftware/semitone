@@ -95,3 +95,20 @@ pub async fn retry(
     .await?;
     Ok(())
 }
+
+/// Runs a job again at `run_at` because it made progress and has more to do
+/// (not because it failed): its attempt count starts over.
+pub async fn continue_at(
+    executor: impl PgExecutor<'_>,
+    id: i64,
+    run_at: OffsetDateTime,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE jobs SET run_at = $2, attempts = 0, last_error = NULL WHERE id = $1",
+        id,
+        run_at
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}

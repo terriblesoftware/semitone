@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT user_id, spotify_user_id, display_name, access_token, refresh_token,\n               access_expires_at, status AS \"status: DbConnectionStatus\", last_error, connected_at\n        FROM spotify_accounts WHERE user_id = $1\n        ",
+  "query": "\n        INSERT INTO spotify_accounts\n            (user_id, spotify_user_id, display_name, access_token, refresh_token, access_expires_at)\n        VALUES ($1, $2, $3, $4, $5, $6)\n        ON CONFLICT (user_id) DO UPDATE SET\n            spotify_user_id = EXCLUDED.spotify_user_id,\n            display_name = EXCLUDED.display_name,\n            access_token = EXCLUDED.access_token,\n            refresh_token = EXCLUDED.refresh_token,\n            access_expires_at = EXCLUDED.access_expires_at,\n            status = 'active',\n            last_error = NULL,\n            next_poll_at = now(),\n            connected_at = now()\n        RETURNING user_id, spotify_user_id, display_name, access_token, refresh_token,\n                  access_expires_at, status AS \"status: DbConnectionStatus\", last_error, connected_at,\n                  recent_cursor, gap_filled_at\n        ",
   "describe": {
     "columns": [
       {
@@ -111,11 +111,59 @@
             "name": "connected_at"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "recent_cursor",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "spotify_accounts",
+            "name": "recent_cursor"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "gap_filled_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "spotify_accounts",
+            "name": "gap_filled_at"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Int8"
+        "Int8",
+        {
+          "Custom": {
+            "name": "external_id",
+            "kind": {
+              "Domain": "Text"
+            }
+          }
+        },
+        "Text",
+        {
+          "Custom": {
+            "name": "sealed_secret",
+            "kind": {
+              "Domain": "Bytea"
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "sealed_secret",
+            "kind": {
+              "Domain": "Bytea"
+            }
+          }
+        },
+        "Timestamptz"
       ]
     },
     "nullable": [
@@ -127,8 +175,10 @@
       false,
       false,
       true,
-      false
+      false,
+      true,
+      true
     ]
   },
-  "hash": "2475f5cac7f967102c649e7758a3098b191ecd0ab04379c335722dc42970720b"
+  "hash": "4110d174df441b046cc7dc8b08750a1bd8fb7725c214b98c5f13b2c7466f7015"
 }

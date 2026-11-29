@@ -9,6 +9,7 @@ use semitone_domain::{
     catalog::{Headline, PerformanceRole, Provider, WorkRole},
     connection::ConnectionStatus,
     edit::{EditSource, EntityKind, ProposalStatus},
+    listening::{ImportStatus, ListenOrigin},
 };
 
 /// Variants map to `snake_case` labels; a variant may override its label
@@ -40,7 +41,7 @@ macro_rules! mirror_enum {
 }
 
 mirror_enum!(DbRole = "user_role" <=> Role { User, Editor, Admin });
-mirror_enum!(DbProvider = "provider" <=> Provider { Spotify });
+mirror_enum!(DbProvider = "provider" <=> Provider { Spotify, Submission, Jellyfin });
 mirror_enum!(DbHeadline = "headline" <=> Headline { Composer, Performer });
 mirror_enum!(DbWorkRole = "work_role" <=> WorkRole { Composer, Lyricist, Librettist, Arranger });
 mirror_enum!(DbPerformanceRole = "performance_role" <=> PerformanceRole {
@@ -54,3 +55,5 @@ mirror_enum!(DbEditSource = "edit_source" <=> EditSource {
     MusicBrainz,
 });
 mirror_enum!(DbProposalStatus = "proposal_status" <=> ProposalStatus { Open, Accepted, Rejected });
+mirror_enum!(DbListenOrigin = "listen_origin" <=> ListenOrigin { Live, HistoryImport, Submitted, GapFill });
+mirror_enum!(DbImportStatus = "import_status" <=> ImportStatus { Running, Done });

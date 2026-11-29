@@ -61,3 +61,17 @@ impl StatsService<'_> {
         Ok(stats::now_playing(self.app.db.pool(), user.id).await?)
     }
 }
+
+impl StatsService<'_> {
+    /// One page of `user`'s full listening history, for export.
+    pub async fn export_page(
+        self,
+        user: &User,
+        after: Option<semitone_domain::ListenId>,
+    ) -> Result<Vec<semitone_domain::stats::ExportedListen>, InternalError> {
+        Ok(stats::export_page(self.app.db.pool(), user.id, after, Limit::new(EXPORT_PAGE)).await?)
+    }
+}
+
+/// Listens per export page.
+const EXPORT_PAGE: u16 = 1000;

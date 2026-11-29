@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE spotify_accounts SET recent_cursor = coalesce($2, recent_cursor), gap_filled_at = $3 WHERE user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8967951184e86d98eeeb7d7c90b0af42c35957af14c9283947a99595ca8f1945"
+}

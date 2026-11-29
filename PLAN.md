@@ -509,12 +509,29 @@ few minutes.
   - An unmatched-tracks page (the query exists, but ingestion always matches today).
   - A creation UI for new works and movements (creation exists in the app layer).
 
-**Milestone 3: Imports & more sources**
-- Spotify Extended Streaming History import (+ dedup)
-- Gap filling from Spotify `recently-played` after poller downtime (estimated listens)
-- Jellyfin: server registration, user linking, session poller, webhook endpoint
-- ListenBrainz-compatible submit API + API tokens
-- Last.fm / ListenBrainz importers, data export
+**Milestone 3: Imports & more sources**: done 2026-11-29
+- Every listen records its provenance (`live`, `history_import`, `submitted`, `gap_fill`) and
+  whether its time is estimated. **Measurements replace estimates**: recording an exact listen
+  first removes any estimated listens it overlaps, under a savepoint.
+- Spotify extended streaming history import. Uploads are staged, then a resumable background
+  job resolves unknown tracks via `/tracks/{id}` (once each) and records exact listens.
+  Re-imports are idempotent through `listens_no_overlap`.
+- Gap filling from `recently-played` every 30 min. Plays are recorded as estimated full-track
+  listens, a cursor prevents reprocessing, and failures don't block live tracking.
+- Personal API tokens (shown once, stored as SHA-256) and a ListenBrainz-compatible
+  `POST /1/submit-listens` / `GET /1/validate-token`. Submitted tracks get stable identities
+  from the MBID or a digest of the normalised metadata.
+- Jellyfin (covers Finamp): admins register servers with an API key (sealed). Users link by
+  signing in once (the password is not stored). One `/Sessions` poll per server feeds the
+  playback engine, for exact time.
+- Ingestion is provider-neutral: every source becomes a `ProviderTrack`.
+- Streaming export of all listens as CSV (RFC 4180, formula-defused) or JSON Lines.
+- *Deferred*:
+  - Last.fm and ListenBrainz history importers.
+  - Finamp offline-history import.
+  - MusicBrainz ids from Jellyfin item metadata.
+  - Verifying the Jellyfin client against a real 10.11 server. The tests use a fake built
+    from the documented auth scheme and the known session shape.
 
 **Milestone 4: Stats & reports**
 - Rollups + materialized global charts

@@ -11,6 +11,7 @@
 //!   opaque id. Session ids are cycled on sign-in.
 //! - **Headers**: a strict Content-Security-Policy and related hardening.
 
+mod api;
 mod assets;
 mod auth;
 mod edit_form;

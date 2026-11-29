@@ -12,9 +12,9 @@ use axum::{
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},
 };
-use semitone_app::{AdminError, App, StatusChange};
+use semitone_app::{AddJellyfinServerError, AdminError, App, JellyfinServerSummary, StatusChange};
 use semitone_domain::{
-    UserId,
+    JellyfinServerId, UserId,
     account::{Role, User},
     invite::{Invite, InviteCode, InviteLifetime, InviteStatus},
 };
@@ -25,6 +25,7 @@ use crate::{
     PublicUrl, WebState,
     auth::SignedIn,
     error::WebError,
+    flash::Flash,
     format,
     htmx::Origin,
     page::{Chrome, render, render_with},
@@ -37,6 +38,8 @@ pub(super) fn routes() -> Router<WebState> {
         .route("/admin/users/{id}/status", post(change_status))
         .route("/admin/invites", post(issue_invite))
         .route("/admin/invites/{code}/revoke", post(revoke_invite))
+        .route("/admin/jellyfin", post(add_jellyfin_server))
+        .route("/admin/jellyfin/{id}/remove", post(remove_jellyfin_server))
 }
 
 // ---------------------------------------------------------------------------
@@ -51,6 +54,8 @@ struct AdminPage {
     invites: Vec<InviteRow>,
     lifetimes: Vec<Choice>,
     notice: Option<&'static str>,
+    /// `None` when Jellyfin servers cannot be registered (no sealing key).
+    jellyfin: Option<Vec<JellyfinServerSummary>>,
 }
 
 /// A single user row, rendered on its own for htmx swaps.
@@ -155,8 +160,14 @@ async fn admin_page(
     let users = app.admin().list_users(actor).await?;
     let invites = app.admin().list_invites(actor).await?;
     let now = OffsetDateTime::now_utc();
+    let jellyfin = if app.jellyfin().is_enabled() {
+        Some(app.jellyfin().servers().await?)
+    } else {
+        None
+    };
     Ok(AdminPage {
         chrome,
+        jellyfin,
         users: users.iter().map(|user| UserRow::new(user, actor)).collect(),
         invites: invites
             .iter()
@@ -313,4 +324,50 @@ async fn revoke_invite(
             )
         }
     }
+}
+
+#[derive(Deserialize)]
+struct JellyfinServerForm {
+    name: String,
+    url: String,
+    api_key: String,
+}
+
+async fn add_jellyfin_server(
+    State(app): State<App>,
+    SignedIn(actor): SignedIn,
+    session: tower_sessions::Session,
+    Form(form): Form<JellyfinServerForm>,
+) -> Result<Response, WebError> {
+    let flash = match app
+        .jellyfin()
+        .add_server(&actor, &form.name, &form.url, &form.api_key)
+        .await
+    {
+        Ok(_) => Flash::notice(
+            "Jellyfin server added. Users can now link their accounts in their settings.",
+        ),
+        Err(AddJellyfinServerError::Forbidden(_)) => return Err(WebError::Forbidden),
+        Err(AddJellyfinServerError::Internal(err)) => return Err(err.into()),
+        Err(other) => Flash::alert(format::sentence(&other.to_string())),
+    };
+    flash.set(&session).await?;
+    Ok(Redirect::to("/admin#jellyfin").into_response())
+}
+
+async fn remove_jellyfin_server(
+    State(app): State<App>,
+    SignedIn(actor): SignedIn,
+    session: tower_sessions::Session,
+    Path(id): Path<JellyfinServerId>,
+) -> Result<Response, WebError> {
+    let flash = match app.jellyfin().remove_server(&actor, id).await {
+        Ok(true) => Flash::notice("Jellyfin server removed; its users were unlinked."),
+        Ok(false) => Flash::alert("That server was already removed."),
+        Err(AddJellyfinServerError::Forbidden(_)) => return Err(WebError::Forbidden),
+        Err(AddJellyfinServerError::Internal(err)) => return Err(err.into()),
+        Err(other) => Flash::alert(format::sentence(&other.to_string())),
+    };
+    flash.set(&session).await?;
+    Ok(Redirect::to("/admin#jellyfin").into_response())
 }

@@ -48,6 +48,7 @@ pkgs.testers.runNixOSTest {
 
     admin = machine.succeed("curl --fail --silent --cookie /tmp/jar http://127.0.0.1:8080/admin")
     assert "@founder" in admin, "founder can reach the admin page"
+    assert "Jellyfin servers" in admin, "the secret key enables Jellyfin"
 
     # A second, uninvited registration is refused.
     status = machine.succeed(
@@ -82,6 +83,12 @@ pkgs.testers.runNixOSTest {
     machine.succeed("curl --fail --silent http://127.0.0.1:8080/edit/recent")
     machine.succeed("curl --fail --silent 'http://127.0.0.1:8080/search?q=goldberg'")
     machine.succeed("curl --fail --silent http://127.0.0.1:8080/edit/merges")
+
+    # The ListenBrainz-compatible API answers (and refuses unknown tokens).
+    valid = machine.succeed("curl --fail --silent 'http://127.0.0.1:8080/1/validate-token?token=nope'")
+    assert '"valid":false' in valid, valid
+    export = machine.succeed("curl --fail --silent --cookie /tmp/jar http://127.0.0.1:8080/settings/export/listens.csv")
+    assert export.startswith("started_at,"), export
 
     # Restarting keeps data (migrations are idempotent).
     machine.systemctl("restart semitone.service")

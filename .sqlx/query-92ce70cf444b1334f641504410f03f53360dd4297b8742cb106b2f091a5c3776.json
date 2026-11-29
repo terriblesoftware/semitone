@@ -1,0 +1,165 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.id, l.started_at, l.ended_at, l.played, l.scrobbled, l.estimated,\n                  l.provider AS \"provider: DbProvider\", l.origin AS \"origin: DbListenOrigin\",\n                  coalesce(r.title, st.title)::text AS \"title!\",\n                  array(SELECT p.name::text FROM recording_headliners h JOIN persons p ON p.id = h.person_id\n                        WHERE h.recording_id = st.recording_id ORDER BY h.ordinal, p.id) AS \"artists!\",\n                  rel.title::text AS release, w.title::text AS work\n           FROM listens l\n           JOIN source_tracks st ON st.id = l.source_track_id\n           LEFT JOIN recordings r ON r.id = st.recording_id\n           LEFT JOIN works w ON w.id = r.work_id\n           LEFT JOIN releases rel ON rel.id = st.release_id\n           WHERE l.user_id = $1 AND l.id > $2\n           ORDER BY l.id\n           LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "listens",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "started_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "listens",
+            "name": "started_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "ended_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "listens",
+            "name": "ended_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "played",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "listens",
+            "name": "played"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "scrobbled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "listens",
+            "name": "scrobbled"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "estimated",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "listens",
+            "name": "estimated"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "provider: DbProvider",
+        "type_info": {
+          "Custom": {
+            "name": "provider",
+            "kind": {
+              "Enum": [
+                "spotify",
+                "submission",
+                "jellyfin"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "listens",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "origin: DbListenOrigin",
+        "type_info": {
+          "Custom": {
+            "name": "listen_origin",
+            "kind": {
+              "Enum": [
+                "live",
+                "history_import",
+                "submitted",
+                "gap_fill"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "listens",
+            "name": "origin"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "artists!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "release",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "work",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "92ce70cf444b1334f641504410f03f53360dd4297b8742cb106b2f091a5c3776"
+}

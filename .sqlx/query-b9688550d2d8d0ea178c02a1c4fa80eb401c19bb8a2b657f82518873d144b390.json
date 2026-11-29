@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH dropped AS (DELETE FROM history_import_entries WHERE import_id = $1 RETURNING 1)\n           UPDATE history_imports\n           SET skipped = skipped + (SELECT count(*) FROM dropped)::int, status = 'done', finished_at = now()\n           WHERE id = $1 AND status = 'running'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b9688550d2d8d0ea178c02a1c4fa80eb401c19bb8a2b657f82518873d144b390"
+}

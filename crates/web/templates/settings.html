@@ -30,6 +30,94 @@
   {%- endmatch %}
 </section>
 
+{%- if let SpotifySection::Connected(connected) = spotify %}
+{%- if !connected.revoked %}
+<section class="card" id="import">
+  <h2>Import your Spotify history</h2>
+  <p>Spotify can send you your <em>extended streaming history</em>: every stream since your account
+     was created, with the exact time played. Request it under
+     <a href="https://www.spotify.com/account/privacy/" rel="noopener noreferrer">Account → Privacy</a>,
+     then upload the <code>Streaming_History_Audio_*.json</code> files here. Streams Semitone already
+     knows are skipped, so importing again is safe.</p>
+  <form method="post" action="/settings/import/spotify" enctype="multipart/form-data" class="inline-form">
+    <label>Export files <input type="file" name="files" accept=".json,application/json" multiple required></label>
+    <button type="submit">Import</button>
+  </form>
+  {%- if !imports.is_empty() %}
+  <ul class="history">
+    {%- for import in imports %}
+    <li>
+      <div><span class="rank-title">{{ import.started }}</span>
+        <span class="muted">{{ import.entries }} streams</span></div>
+      <span class="history-figures tabular">
+        {%- if import.running %}<span class="badge">Importing</span>{% else %}<span class="badge ok">Done</span>{% endif %}
+        <span>{{ import.imported }} imported</span><span class="muted">{{ import.skipped }} skipped</span>
+      </span>
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+</section>
+{%- endif %}
+{%- endif %}
+
+<section class="card" id="jellyfin">
+  <h2>Jellyfin</h2>
+  {%- match jellyfin %}
+  {%- when JellyfinSection::Unavailable %}
+  <p class="muted">No Jellyfin server is registered on this instance. An administrator can add one.</p>
+  {%- when JellyfinSection::Unlinked(servers) %}
+  <p>Link your Jellyfin account to track what you play in Finamp and other Jellyfin clients. Sign in
+     once to prove the account is yours; your Jellyfin password is not stored.</p>
+  <form method="post" action="/settings/jellyfin/link" class="inline-form">
+    <label>Server
+      <select name="server">
+        {%- for server in servers %}<option value="{{ server.id }}">{{ server.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Jellyfin username <input name="username" autocomplete="off" required></label>
+    <label>Jellyfin password <input name="password" type="password" autocomplete="off"></label>
+    <button type="submit">Link</button>
+  </form>
+  {%- when JellyfinSection::Linked { server, username } %}
+  <p>Linked to <strong>{{ username }}</strong> on {{ server }}. <span class="badge ok">Tracking</span></p>
+  <form method="post" action="/settings/jellyfin/unlink" class="inline">
+    <button type="submit" class="secondary">Unlink</button>
+  </form>
+  {%- endmatch %}
+</section>
+
+<section class="card" id="tokens">
+  <h2>Other players</h2>
+  <p>Players that can scrobble to ListenBrainz (Navidrome, Pano Scrobbler, the Jellyfin ListenBrainz
+     plugin, …) can scrobble here instead: set their custom ListenBrainz server to this site's address
+     and give them a token. Listens without a track length are skipped, since they carry no listening time.</p>
+  <form method="post" action="/settings/tokens" class="inline-form">
+    <label>Token name <input name="name" maxlength="64" placeholder="e.g. Navidrome" required></label>
+    <button type="submit">Create token</button>
+  </form>
+  {%- if !tokens.is_empty() %}
+  <ul class="history">
+    {%- for token in tokens %}
+    <li>
+      <div><span class="rank-title">{{ token.name }}</span>
+        <span class="muted">created {{ token.created }}{% if let Some(used) = token.last_used %} · last used {{ used }}{% else %} · never used{% endif %}</span></div>
+      <form method="post" action="/settings/tokens/{{ token.id }}/revoke" class="inline">
+        <button type="submit" class="small danger">Revoke</button>
+      </form>
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+</section>
+
+<section class="card" id="export">
+  <h2>Your data</h2>
+  <p>Download every listen Semitone has recorded for you, with exact times and where each came from.</p>
+  <p class="actions"><a class="button secondary" href="/settings/export/listens.csv">Download CSV</a>
+     <a class="button secondary" href="/settings/export/listens.jsonl">Download JSON Lines</a></p>
+</section>
+
 <section class="card">
   <h2>Profile</h2>
   <form method="post" action="/settings/profile" class="form">

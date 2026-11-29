@@ -38,6 +38,7 @@ pub(crate) struct Config {
     pub(crate) database: DatabaseConfig,
     pub(crate) spotify: Option<SpotifySettings>,
     pub(crate) musicbrainz: Option<MusicBrainzSettings>,
+    pub(crate) sealing_key: Option<SealingKey>,
 }
 
 /// Where Spotify redirects back to after authorization.
@@ -176,12 +177,12 @@ impl Config {
 
         let spotify = match (raw.spotify_client_id, client_secret) {
             (None, None) => None,
-            (Some(id), Some(client_secret)) => Some(spotify_settings(
-                &public_url,
-                &id,
-                &client_secret,
-                secret_key.as_deref().ok_or(ConfigError::MissingSecretKey)?,
-            )?),
+            (Some(id), Some(client_secret)) => Some({
+                if secret_key.is_none() {
+                    return Err(ConfigError::MissingSecretKey);
+                }
+                spotify_settings(&public_url, &id, &client_secret)?
+            }),
             _ => return Err(ConfigError::IncompleteSpotify),
         };
 
@@ -194,6 +195,10 @@ impl Config {
                 max_connections: raw.database_max_connections,
             },
             spotify,
+            sealing_key: secret_key
+                .as_deref()
+                .map(SealingKey::from_base64)
+                .transpose()?,
             musicbrainz: musicbrainz_settings(raw.musicbrainz_contact, raw.musicbrainz_url)?,
         })
     }
@@ -203,7 +208,6 @@ fn spotify_settings(
     public_url: &PublicUrl,
     client_id: &str,
     client_secret: &str,
-    secret_key: &str,
 ) -> Result<SpotifySettings, ConfigError> {
     if !public_url.accepts_oauth_redirects() {
         return Err(ConfigError::InsecureSpotifyRedirect(public_url.to_string()));
@@ -216,7 +220,6 @@ fn spotify_settings(
             .ok_or(ConfigError::SpotifyClientSecret)?,
         redirect_uri,
         endpoints: SpotifyEndpoints::spotify(),
-        sealing_key: SealingKey::from_base64(secret_key)?,
     })
 }
 

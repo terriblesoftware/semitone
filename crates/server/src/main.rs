@@ -56,6 +56,7 @@ async fn run() -> anyhow::Result<()> {
         db,
         Settings {
             registration: config.registration,
+            sealing_key: config.sealing_key.clone(),
             spotify: config.spotify.clone(),
             musicbrainz: config.musicbrainz.clone(),
         },
@@ -63,6 +64,7 @@ async fn run() -> anyhow::Result<()> {
     .context("could not initialise the application")?;
     let poller = app.spotify().poller();
     let jobs = app.clone();
+    let jellyfin = app.jellyfin().poller();
     let web = Web::new(
         app,
         WebConfig {
@@ -77,6 +79,7 @@ async fn run() -> anyhow::Result<()> {
         tracing::info!("Spotify is not configured; listening will not be tracked");
     }
     let poller = poller.map(|poller| tokio::spawn(poller.run()));
+    let jellyfin = jellyfin.map(|poller| tokio::spawn(poller.run()));
     let worker = tokio::spawn(async move { jobs.jobs().run().await });
 
     let listener = TcpListener::bind(config.bind)
@@ -97,6 +100,9 @@ async fn run() -> anyhow::Result<()> {
     janitor.abort();
     // Safe to stop mid-job: claims expire and every job is idempotent.
     worker.abort();
+    if let Some(jellyfin) = jellyfin {
+        jellyfin.abort();
+    }
     if let Some(poller) = poller {
         // Safe to stop mid-poll: claims expire and engine state is transactional.
         poller.abort();

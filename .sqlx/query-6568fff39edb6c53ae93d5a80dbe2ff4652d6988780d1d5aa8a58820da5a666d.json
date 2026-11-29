@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH settled AS (DELETE FROM history_import_entries WHERE id = $1 RETURNING import_id)\n           UPDATE history_imports SET imported = imported + $2::int, skipped = skipped + 1 - $2::int\n           WHERE id = (SELECT import_id FROM settled)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6568fff39edb6c53ae93d5a80dbe2ff4652d6988780d1d5aa8a58820da5a666d"
+}
