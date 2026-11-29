@@ -1,6 +1,8 @@
 {
   lib,
   rustPlatform,
+  pkg-config,
+  aws-lc,
 }:
 
 let
@@ -21,6 +23,11 @@ rustPlatform.buildRustPackage {
   };
 
   cargoLock.lockFile = ../Cargo.lock;
+
+  # TLS (rustls) uses aws-lc as its single crypto provider, linked from
+  # nixpkgs rather than compiled from vendored C sources.
+  nativeBuildInputs = [ pkg-config ];
+  buildInputs = [ aws-lc ];
 
   # Queries are checked at compile time against the committed `.sqlx/`
   # cache; the build sandbox has no database.

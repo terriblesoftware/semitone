@@ -56,9 +56,11 @@ async fn run() -> anyhow::Result<()> {
         db,
         Settings {
             registration: config.registration,
+            spotify: config.spotify.clone(),
         },
     )
     .context("could not initialise the application")?;
+    let poller = app.spotify().poller();
     let web = Web::new(
         app,
         WebConfig {
@@ -69,6 +71,10 @@ async fn run() -> anyhow::Result<()> {
     .context("could not initialise the web interface")?;
 
     let janitor = tokio::spawn(web.session_janitor.run(SESSION_SWEEP_INTERVAL));
+    if poller.is_none() {
+        tracing::info!("Spotify is not configured; listening will not be tracked");
+    }
+    let poller = poller.map(|poller| tokio::spawn(poller.run()));
 
     let listener = TcpListener::bind(config.bind)
         .await
@@ -86,6 +92,10 @@ async fn run() -> anyhow::Result<()> {
         .context("server error")?;
 
     janitor.abort();
+    if let Some(poller) = poller {
+        // Safe to stop mid-poll: claims expire and engine state is transactional.
+        poller.abort();
+    }
     tracing::info!("semitone stopped");
     Ok(())
 }

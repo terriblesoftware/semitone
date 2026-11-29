@@ -50,6 +50,18 @@ impl PublicUrl {
         self.0.scheme() == "https"
     }
 
+    /// Whether OAuth providers will redirect here: Spotify (like most)
+    /// accepts only `https`, or plain `http` to a loopback IP address.
+    #[must_use]
+    pub fn accepts_oauth_redirects(&self) -> bool {
+        let loopback_ip = match self.0.host() {
+            Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+            Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+            _ => false,
+        };
+        self.is_https() || loopback_ip
+    }
+
     /// The origin, e.g. `https://music.example.org`, as browsers send it.
     #[must_use]
     pub fn origin(&self) -> String {

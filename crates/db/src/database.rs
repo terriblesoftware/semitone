@@ -67,6 +67,9 @@ pub enum Lock {
     /// Serialises changes to who is an active admin, so the last active
     /// admin can never be demoted or disabled concurrently.
     AdminRoster,
+    /// Serialises creating catalog entries for newly seen source tracks, so
+    /// concurrent ingestion of the same artist or release cannot race.
+    CatalogIngest,
 }
 
 impl Lock {
@@ -79,6 +82,7 @@ impl Lock {
             | match self {
                 Self::Registration => 1,
                 Self::AdminRoster => 2,
+                Self::CatalogIngest => 3,
             }
     }
 }

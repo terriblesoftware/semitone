@@ -5,7 +5,10 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, Response, StatusCode, header},
 };
-use semitone_app::{App, Settings};
+use semitone_app::{
+    App, SealingKey, Settings, SpotifyClientId, SpotifyClientSecret, SpotifyEndpoints,
+    SpotifySettings,
+};
 use semitone_db::Database;
 use semitone_domain::registration::RegistrationPolicy;
 use semitone_web::{PublicUrl, Web, WebConfig};
@@ -23,7 +26,22 @@ struct Browser {
 
 impl Browser {
     async fn new(pool: PgPool, registration: RegistrationPolicy) -> Self {
-        let app = App::new(Database::from_pool(pool), Settings { registration }).unwrap();
+        Self::with_spotify(pool, registration, None).await
+    }
+
+    async fn with_spotify(
+        pool: PgPool,
+        registration: RegistrationPolicy,
+        spotify: Option<SpotifySettings>,
+    ) -> Self {
+        let app = App::new(
+            Database::from_pool(pool),
+            Settings {
+                registration,
+                spotify,
+            },
+        )
+        .unwrap();
         let config = WebConfig {
             public_url: PublicUrl::parse(ORIGIN).unwrap(),
         };
@@ -280,4 +298,124 @@ async fn profiles_have_one_canonical_url(pool: PgPool) {
         browser.get("/user/not%20valid").await.status(),
         StatusCode::NOT_FOUND
     );
+}
+
+/// Spotify settings pointing at an address nothing listens on: the tests
+/// below never get as far as talking to Spotify.
+fn offline_spotify() -> SpotifySettings {
+    let base = url::Url::parse("http://127.0.0.1:9/").unwrap();
+    SpotifySettings {
+        client_id: SpotifyClientId::parse("client").unwrap(),
+        client_secret: SpotifyClientSecret::parse("secret").unwrap(),
+        redirect_uri: url::Url::parse("http://127.0.0.1:8080/connections/spotify/callback")
+            .unwrap(),
+        endpoints: SpotifyEndpoints::new(base.clone(), base).unwrap(),
+        sealing_key: SealingKey::from_bytes([1; 32]),
+    }
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn settings_explain_when_spotify_is_unavailable(pool: PgPool) {
+    let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+    register(&mut browser, "listener", "").await;
+    let page = body(browser.get("/settings").await).await;
+    assert!(page.contains("Spotify is not configured on this instance"));
+    assert_eq!(
+        browser.get("/connections/spotify/authorize").await.status(),
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn spotify_authorization_is_bound_to_the_session_and_single_use(pool: PgPool) {
+    let mut browser =
+        Browser::with_spotify(pool, RegistrationPolicy::Open, Some(offline_spotify())).await;
+    register(&mut browser, "listener", "").await;
+    assert!(
+        body(browser.get("/settings").await)
+            .await
+            .contains("Connect Spotify")
+    );
+
+    let redirect = browser.get("/connections/spotify/authorize").await;
+    assert_eq!(redirect.status(), StatusCode::SEE_OTHER);
+    let target = url::Url::parse(location(&redirect)).unwrap();
+    assert_eq!(target.path(), "/authorize");
+    let state: String = target
+        .query_pairs()
+        .find(|(k, _)| k == "state")
+        .unwrap()
+        .1
+        .into_owned();
+
+    // A forged state is refused, and consumes the pending authorization…
+    let forged = browser
+        .get("/connections/spotify/callback?code=abc&state=forged")
+        .await;
+    assert_eq!(location(&forged), "/settings");
+    assert!(
+        body(browser.get("/settings").await)
+            .await
+            .contains("could not be verified")
+    );
+
+    // …so even the genuine state no longer works afterwards.
+    browser
+        .get(&format!(
+            "/connections/spotify/callback?code=abc&state={state}"
+        ))
+        .await;
+    assert!(
+        body(browser.get("/settings").await)
+            .await
+            .contains("could not be verified")
+    );
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn denied_spotify_access_is_reported(pool: PgPool) {
+    let mut browser =
+        Browser::with_spotify(pool, RegistrationPolicy::Open, Some(offline_spotify())).await;
+    register(&mut browser, "listener", "").await;
+    browser.get("/connections/spotify/authorize").await;
+    browser
+        .get("/connections/spotify/callback?error=access_denied&state=x")
+        .await;
+    let page = body(browser.get("/settings").await).await;
+    assert!(page.contains("Spotify access was not granted"));
+    // Flash messages are shown once.
+    assert!(
+        !body(browser.get("/settings").await)
+            .await
+            .contains("not granted")
+    );
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn profiles_render_rankings_and_period_controls(pool: PgPool) {
+    let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+    register(&mut browser, "listener", "").await;
+    let page = body(
+        browser
+            .get("/user/listener?period=7d&metric=scrobbles")
+            .await,
+    )
+    .await;
+    assert!(page.contains("Top artists"));
+    assert!(
+        page.contains(
+            r#"href="/user/listener?period=7d&#38;metric=scrobbles" aria-current="page""#
+        )
+    );
+    // Unknown selections fall back to defaults instead of failing.
+    assert_eq!(
+        browser
+            .get("/user/listener?period=forever&metric=vibes")
+            .await
+            .status(),
+        StatusCode::OK
+    );
+    let fragment = browser.get("/user/listener/now-playing").await;
+    assert_eq!(fragment.status(), StatusCode::OK);
+    assert!(body(fragment).await.contains(r#"hx-trigger="every 15s""#));
 }

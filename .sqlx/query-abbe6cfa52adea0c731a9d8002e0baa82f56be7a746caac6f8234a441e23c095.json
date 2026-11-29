@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH existing AS (\n            SELECT release_id FROM release_links WHERE provider = $1 AND external_id = $2\n        ), created AS (\n            INSERT INTO releases (title, image_url) SELECT $3, $4 WHERE NOT EXISTS (SELECT 1 FROM existing)\n            RETURNING id\n        ), linked AS (\n            INSERT INTO release_links (provider, external_id, release_id)\n            SELECT $1, $2, id FROM created\n        )\n        SELECT coalesce((SELECT release_id FROM existing), (SELECT id FROM created)) AS \"id!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "provider",
+            "kind": {
+              "Enum": [
+                "spotify"
+              ]
+            }
+          }
+        },
+        "Text",
+        {
+          "Custom": {
+            "name": "title",
+            "kind": {
+              "Domain": "Text"
+            }
+          }
+        },
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "abbe6cfa52adea0c731a9d8002e0baa82f56be7a746caac6f8234a441e23c095"
+}

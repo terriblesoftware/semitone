@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, duration FROM source_tracks WHERE provider = $1 AND external_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "source_tracks",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "duration",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "source_tracks",
+            "name": "duration"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "provider",
+            "kind": {
+              "Enum": [
+                "spotify"
+              ]
+            }
+          }
+        },
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "d322b545b3c0a024576c6ac9fab5e462cad38e25bbdce67eebacef91ea0327b0"
+}

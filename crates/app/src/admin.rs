@@ -9,7 +9,7 @@ use semitone_domain::{
 use thiserror::Error;
 use time::OffsetDateTime;
 
-use crate::{App, InternalError, entropy, error::internal_error_conversions};
+use crate::{AdminService, InternalError, entropy, error::internal_error_conversions};
 
 #[derive(Debug, Error)]
 pub enum AdminError {
@@ -54,15 +54,15 @@ pub enum StatusChange {
     Disable,
 }
 
-impl App {
+impl AdminService<'_> {
     /// All users, oldest first.
-    pub async fn list_users(&self, actor: &User) -> Result<Vec<User>, AdminError> {
+    pub async fn list_users(self, actor: &User) -> Result<Vec<User>, AdminError> {
         actor.authorize(Permission::ManageUsers)?;
-        Ok(users::list(self.db.pool()).await?)
+        Ok(users::list(self.app.db.pool()).await?)
     }
 
     pub async fn change_role(
-        &self,
+        self,
         actor: &User,
         target: UserId,
         role: Role,
@@ -72,7 +72,7 @@ impl App {
     }
 
     pub async fn change_status(
-        &self,
+        self,
         actor: &User,
         target: UserId,
         change: StatusChange,
@@ -92,12 +92,8 @@ impl App {
 
     /// Applies an amendment that may change who is an active admin, refusing
     /// any amendment that would leave the instance without one.
-    async fn amend_account(
-        &self,
-        target: UserId,
-        amendment: Amendment,
-    ) -> Result<User, AdminError> {
-        let mut tx = self.db.begin().await?;
+    async fn amend_account(self, target: UserId, amendment: Amendment) -> Result<User, AdminError> {
+        let mut tx = self.app.db.begin().await?;
         tx.lock(Lock::AdminRoster).await?;
 
         let before = users::find(&mut *tx, target)
@@ -122,13 +118,13 @@ impl App {
     }
 
     /// All invites, newest first.
-    pub async fn list_invites(&self, actor: &User) -> Result<Vec<Invite>, AdminError> {
+    pub async fn list_invites(self, actor: &User) -> Result<Vec<Invite>, AdminError> {
         actor.authorize(Permission::IssueInvites)?;
-        Ok(invites::list(self.db.pool()).await?)
+        Ok(invites::list(self.app.db.pool()).await?)
     }
 
     pub async fn issue_invite(
-        &self,
+        self,
         actor: &User,
         lifetime: InviteLifetime,
     ) -> Result<Invite, AdminError> {
@@ -139,14 +135,14 @@ impl App {
             OffsetDateTime::now_utc(),
             lifetime,
         );
-        invites::insert(self.db.pool(), &invite).await?;
+        invites::insert(self.app.db.pool(), &invite).await?;
         Ok(invite)
     }
 
     /// Withdraws an invite that has not been redeemed yet.
-    pub async fn revoke_invite(&self, actor: &User, code: &InviteCode) -> Result<(), AdminError> {
+    pub async fn revoke_invite(self, actor: &User, code: &InviteCode) -> Result<(), AdminError> {
         actor.authorize(Permission::IssueInvites)?;
-        if invites::delete_unredeemed(self.db.pool(), code).await? {
+        if invites::delete_unredeemed(self.app.db.pool(), code).await? {
             Ok(())
         } else {
             Err(AdminError::InviteNotFound)

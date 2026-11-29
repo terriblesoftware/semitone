@@ -90,7 +90,7 @@ async fn login(
 ) -> Result<Response, WebError> {
     let next = next_or_root(Some(&form.next));
     let outcome = match PasswordAttempt::new(form.password) {
-        Ok(attempt) => app.sign_in(&form.login, attempt).await,
+        Ok(attempt) => app.accounts().sign_in(&form.login, attempt).await,
         Err(_) => Err(SignInError::InvalidCredentials),
     };
     let error = match outcome {
@@ -161,7 +161,7 @@ async fn register_page(
     }
     render(&RegisterPage {
         chrome,
-        outlook: app.registration_outlook().await?,
+        outlook: app.accounts().registration_outlook().await?,
         values: RegisterValues {
             invite: query.invite.unwrap_or_default(),
             ..Default::default()
@@ -194,6 +194,7 @@ async fn register(
         errors.complete((username, email, password, invite))
     {
         match app
+            .accounts()
             .register(Registration {
                 username,
                 email,
@@ -229,7 +230,7 @@ async fn register(
         StatusCode::UNPROCESSABLE_ENTITY,
         &RegisterPage {
             chrome,
-            outlook: app.registration_outlook().await?,
+            outlook: app.accounts().registration_outlook().await?,
             values,
             errors,
         },

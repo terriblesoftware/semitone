@@ -1,5 +1,35 @@
 {% extends "layout.html" %}
 {% block title %}{{ profile.public_name }}{% endblock %}
+
+{%- macro ranking(title, rows, empty) %}
+<section class="card ranking">
+  <h2>{{ title }}</h2>
+  {%- if rows.is_empty() %}
+  <p class="muted">{{ empty }}</p>
+  {%- else %}
+  <ol class="rank-list">
+    {%- for row in rows %}
+    <li>
+      <span class="rank">{{ row.rank }}</span>
+      <div class="rank-body">
+        <span class="rank-title">{{ row.title }}</span>
+        {%- if !row.subtitle.is_empty() %}<span class="muted rank-subtitle">{{ row.subtitle }}</span>{% endif %}
+        <meter value="{{ row.value }}" max="{{ row.max }}"></meter>
+      </div>
+      <span class="rank-figures tabular">
+        {%- if listening.metric_is_time %}
+        <strong title="{{ row.time.exact() }}">{{ row.time }}</strong><span class="muted">{{ row.scrobbles }} scr.</span>
+        {%- else %}
+        <strong>{{ row.scrobbles }}</strong><span class="muted" title="{{ row.time.exact() }}">{{ row.time }}</span>
+        {%- endif %}
+      </span>
+    </li>
+    {%- endfor %}
+  </ol>
+  {%- endif %}
+</section>
+{%- endmacro %}
+
 {% block content %}
 <section class="profile-header">
   <div>
@@ -12,23 +42,65 @@
     </p>
   </div>
   {%- if is_own %}
-  <a class="button secondary" href="/settings">Edit profile</a>
+  <a class="button secondary" href="/settings">Settings</a>
   {%- endif %}
 </section>
 
+{% include "now_playing.html" %}
+
 <section class="stats">
   <div class="stat">
-    <span class="stat-value" title="{{ profile.listening_time.exact() }}">{{ profile.listening_time }}</span>
-    <span class="stat-label">listened</span>
+    <span class="stat-value" title="{{ listening.lifetime.time.exact() }}">{{ listening.lifetime.time }}</span>
+    <span class="stat-label">listened in total</span>
   </div>
   <div class="stat">
-    <span class="stat-value">{{ profile.scrobbles }}</span>
-    <span class="stat-label">scrobbles</span>
+    <span class="stat-value">{{ listening.lifetime.scrobbles }}</span>
+    <span class="stat-label">scrobbles in total</span>
+  </div>
+  <div class="stat">
+    <span class="stat-value" title="{{ listening.totals.time.exact() }}">{{ listening.totals.time }}</span>
+    <span class="stat-label">{{ listening.period|lower }}</span>
   </div>
 </section>
 
-<section class="empty">
-  <p>No listens yet.
-    {%- if is_own %} Connecting Spotify and Jellyfin is coming in the next milestone.{% endif %}</p>
+<nav class="segmented" aria-label="Period">
+  {%- for choice in periods %}
+  <a href="{{ choice.href }}"{% if choice.selected %} aria-current="page"{% endif %}>{{ choice.label }}</a>
+  {%- endfor %}
+</nav>
+<nav class="segmented" aria-label="Rank by">
+  {%- for choice in metrics %}
+  <a href="{{ choice.href }}"{% if choice.selected %} aria-current="page"{% endif %}>{{ choice.label }}</a>
+  {%- endfor %}
+</nav>
+
+<div class="rankings">
+  {% call ranking("Top artists", listening.artists, "No listening in this period.") %}{% endcall %}
+  {% call ranking("Top works", listening.works, "No listening in this period.") %}{% endcall %}
+  {% call ranking("Top recordings", listening.recordings, "No listening in this period.") %}{% endcall %}
+</div>
+
+<section class="card">
+  <h2>Recent listens</h2>
+  {%- if listening.recent.is_empty() %}
+  <p class="muted">No listens yet.
+    {%- if is_own %} <a href="/settings">Connect Spotify</a> to start tracking.{% endif %}</p>
+  {%- else %}
+  <ul class="history">
+    {%- for listen in listening.recent %}
+    <li>
+      <div>
+        <span class="rank-title">{{ listen.title }}</span>
+        <span class="muted">{{ listen.artists }}{% if let Some(release) = listen.release %} · {{ release }}{% endif %}</span>
+      </div>
+      <span class="tabular history-figures">
+        <span title="{{ listen.played.exact() }}">{{ listen.played }}</span>
+        {%- if listen.scrobbled %} <span class="badge ok" title="Counted as a scrobble">✓</span>{% endif %}
+        <span class="muted">{{ listen.when }}</span>
+      </span>
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
 </section>
 {% endblock %}

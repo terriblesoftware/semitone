@@ -1,6 +1,7 @@
 //! Semitone's application layer.
 //!
-//! Each public method on [`App`] is one use case. Use cases accept
+//! Use cases are grouped by area into borrowed services ([`App::accounts`],
+//! [`App::admin`], [`App::spotify`], [`App::stats`]); each method is one use case. Use cases accept
 //! already-parsed domain values (interfaces parse; the application decides),
 //! enforce authorization and cross-entity invariants, and own transaction
 //! boundaries. Every use case has its own error enum naming exactly the ways
@@ -9,40 +10,88 @@
 
 mod accounts;
 mod admin;
+mod catalog;
+mod crypto;
 mod entropy;
 mod error;
 mod hasher;
+mod listening;
+mod spotify;
+mod stats;
 
 use semitone_db::Database;
 use semitone_domain::registration::RegistrationPolicy;
 
 pub use accounts::{ChangePasswordError, RegisterError, Registration, SignInError};
 pub use admin::{AdminError, StatusChange};
+pub use crypto::{InvalidSealingKey, SealingKey};
 pub use error::InternalError;
+pub use semitone_spotify::{
+    ClientId as SpotifyClientId, ClientSecret as SpotifyClientSecret, Endpoints as SpotifyEndpoints,
+};
+pub use spotify::{
+    AuthorizationRedirect, ConnectSpotifyError, PendingAuthorization, SpotifyConnection,
+    SpotifyPoller, SpotifySettings,
+};
+pub use stats::ListeningProfile;
 
-use crate::hasher::PasswordHasher;
+use crate::{hasher::PasswordHasher, spotify::SpotifyIntegration};
 
 /// Instance-level settings that shape application behaviour.
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub registration: RegistrationPolicy,
+    /// The Spotify integration, if configured.
+    pub spotify: Option<SpotifySettings>,
 }
 
 /// The application: shared, cheaply cloneable state behind every use case.
 #[derive(Debug, Clone)]
 pub struct App {
     db: Database,
-    settings: Settings,
+    registration: RegistrationPolicy,
     hasher: PasswordHasher,
+    spotify: Option<SpotifyIntegration>,
 }
 
 impl App {
+    /// Builds the application. Settings are consumed: secrets live on only
+    /// inside the components that use them.
     pub fn new(db: Database, settings: Settings) -> Result<Self, InternalError> {
+        let Settings {
+            registration,
+            spotify,
+        } = settings;
         Ok(Self {
             db,
-            settings,
+            registration,
             hasher: PasswordHasher::new()?,
+            spotify: spotify.map(SpotifyIntegration::new).transpose()?,
         })
+    }
+
+    /// Registration, signing in, and self-service account management.
+    #[must_use]
+    pub fn accounts(&self) -> AccountService<'_> {
+        AccountService { app: self }
+    }
+
+    /// Instance administration: users and invites.
+    #[must_use]
+    pub fn admin(&self) -> AdminService<'_> {
+        AdminService { app: self }
+    }
+
+    /// Connecting Spotify accounts and polling their playback.
+    #[must_use]
+    pub fn spotify(&self) -> SpotifyService<'_> {
+        SpotifyService { app: self }
+    }
+
+    /// Listening statistics.
+    #[must_use]
+    pub fn stats(&self) -> StatsService<'_> {
+        StatsService { app: self }
     }
 
     #[must_use]
@@ -50,13 +99,29 @@ impl App {
         &self.db
     }
 
-    #[must_use]
-    pub fn settings(&self) -> &Settings {
-        &self.settings
-    }
-
     /// Whether the application can reach its dependencies.
     pub async fn health(&self) -> Result<(), InternalError> {
         Ok(self.db.ping().await?)
     }
 }
+
+macro_rules! services {
+    ($($(#[$meta:meta])* $name:ident),+ $(,)?) => {$(
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy)]
+        pub struct $name<'a> {
+            app: &'a App,
+        }
+    )+};
+}
+
+services!(
+    /// See [`App::accounts`].
+    AccountService,
+    /// See [`App::admin`].
+    AdminService,
+    /// See [`App::spotify`].
+    SpotifyService,
+    /// See [`App::stats`].
+    StatsService,
+);

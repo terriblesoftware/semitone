@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE spotify_accounts\n        SET access_token = $2, refresh_token = $3, access_expires_at = $4\n        WHERE user_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        {
+          "Custom": {
+            "name": "sealed_secret",
+            "kind": {
+              "Domain": "Bytea"
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "sealed_secret",
+            "kind": {
+              "Domain": "Bytea"
+            }
+          }
+        },
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f08b5315e5ee0a828eaae21ebedf8640377321165650199e5933c6fc3ed2ef1f"
+}

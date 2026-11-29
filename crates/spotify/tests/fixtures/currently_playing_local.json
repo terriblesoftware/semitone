@@ -1,0 +1,5 @@
+{
+  "progress_ms": 5000, "is_playing": false, "currently_playing_type": "track",
+  "item": { "type": "track", "id": null, "name": "my-demo.mp3", "duration_ms": 120000, "is_local": true,
+            "artists": [{ "id": null, "name": "Me" }], "album": { "id": null, "name": "", "images": [] } }
+}

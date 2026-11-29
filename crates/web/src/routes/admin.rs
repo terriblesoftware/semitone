@@ -152,8 +152,8 @@ async fn admin_page(
     notice: Option<&'static str>,
 ) -> Result<AdminPage, WebError> {
     let app = &state.app;
-    let users = app.list_users(actor).await?;
-    let invites = app.list_invites(actor).await?;
+    let users = app.admin().list_users(actor).await?;
+    let invites = app.admin().list_invites(actor).await?;
     let now = OffsetDateTime::now_utc();
     Ok(AdminPage {
         chrome,
@@ -200,7 +200,12 @@ async fn respond_with_row(
         Ok(user) => (user, None),
         Err(err) => {
             let message = refusal(err)?;
-            let user = state.app.user(target).await?.ok_or(WebError::NotFound)?;
+            let user = state
+                .app
+                .accounts()
+                .user(target)
+                .await?
+                .ok_or(WebError::NotFound)?;
             (user, Some(message))
         }
     };
@@ -237,7 +242,7 @@ async fn change_role(
         .role
         .parse()
         .map_err(|_| WebError::BadRequest("Unknown role."))?;
-    let outcome = state.app.change_role(&actor, target, role).await;
+    let outcome = state.app.admin().change_role(&actor, target, role).await;
     respond_with_row(&state, &actor, chrome, origin, target, outcome).await
 }
 
@@ -265,7 +270,11 @@ async fn change_status(
         StatusAction::Enable => StatusChange::Enable,
         StatusAction::Disable => StatusChange::Disable,
     };
-    let outcome = state.app.change_status(&actor, target, change).await;
+    let outcome = state
+        .app
+        .admin()
+        .change_status(&actor, target, change)
+        .await;
     respond_with_row(&state, &actor, chrome, origin, target, outcome).await
 }
 
@@ -283,7 +292,7 @@ async fn issue_invite(
         .lifetime
         .parse()
         .map_err(|_| WebError::BadRequest("Unknown invite lifetime."))?;
-    app.issue_invite(&actor, lifetime).await?;
+    app.admin().issue_invite(&actor, lifetime).await?;
     Ok(Redirect::to("/admin#invites").into_response())
 }
 
@@ -294,7 +303,7 @@ async fn revoke_invite(
     Path(code): Path<String>,
 ) -> Result<Response, WebError> {
     let code = InviteCode::parse(&code).map_err(|_| WebError::NotFound)?;
-    match state.app.revoke_invite(&actor, &code).await {
+    match state.app.admin().revoke_invite(&actor, &code).await {
         Ok(()) => Ok(Redirect::to("/admin#invites").into_response()),
         Err(err) => {
             let notice = refusal(err)?;

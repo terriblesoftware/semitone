@@ -11,7 +11,7 @@ use semitone_domain::{
 use thiserror::Error;
 use time::OffsetDateTime;
 
-use crate::{App, InternalError, error::internal_error_conversions};
+use crate::{AccountService, InternalError, error::internal_error_conversions};
 
 /// A validated request to create an account.
 #[derive(Debug)]
@@ -57,16 +57,16 @@ pub enum ChangePasswordError {
 
 internal_error_conversions!(RegisterError, SignInError, ChangePasswordError);
 
-impl App {
+impl AccountService<'_> {
     /// What someone arriving at the registration page should be told.
-    pub async fn registration_outlook(&self) -> Result<RegistrationOutlook, InternalError> {
-        let community = users::community(self.db.pool()).await?;
-        Ok(self.settings.registration.outlook(community))
+    pub async fn registration_outlook(self) -> Result<RegistrationOutlook, InternalError> {
+        let community = users::community(self.app.db.pool()).await?;
+        Ok(self.app.registration.outlook(community))
     }
 
     /// Creates an account if instance policy admits it. The first account on
     /// an instance always becomes its founding admin.
-    pub async fn register(&self, registration: Registration) -> Result<User, RegisterError> {
+    pub async fn register(self, registration: Registration) -> Result<User, RegisterError> {
         let Registration {
             username,
             email,
@@ -76,14 +76,14 @@ impl App {
 
         // Hash before opening the transaction: it is slow, and must not be
         // done while holding the registration lock.
-        let password_hash = self.hasher.hash(password).await?;
+        let password_hash = self.app.hasher.hash(password).await?;
 
-        let mut tx = self.db.begin().await?;
+        let mut tx = self.app.db.begin().await?;
         // Serialise registrations so exactly one account can be the founder.
         tx.lock(Lock::Registration).await?;
 
         let community = users::community(&mut *tx).await?;
-        let admission = self.settings.registration.admit(community, invite)?;
+        let admission = self.app.registration.admit(community, invite)?;
 
         let new = users::NewUser {
             username: &username,
@@ -116,19 +116,15 @@ impl App {
     /// Checks credentials. `login` is whatever was typed into the form: it
     /// is not required to be a well-formed username, and a malformed one is
     /// treated exactly like an unknown one.
-    pub async fn sign_in(
-        &self,
-        login: &str,
-        attempt: PasswordAttempt,
-    ) -> Result<User, SignInError> {
+    pub async fn sign_in(self, login: &str, attempt: PasswordAttempt) -> Result<User, SignInError> {
         let account = match Username::parse(login) {
-            Ok(username) => users::find_credentials(self.db.pool(), &username).await?,
+            Ok(username) => users::find_credentials(self.app.db.pool(), &username).await?,
             Err(_) => None,
         };
         let (user, hash) = account.unzip();
 
         // Always verify (against a decoy if needed) so timing leaks nothing.
-        if !self.hasher.verify(attempt, hash).await? {
+        if !self.app.hasher.verify(attempt, hash).await? {
             return Err(SignInError::InvalidCredentials);
         }
         let user = user.ok_or(SignInError::InvalidCredentials)?;
@@ -138,29 +134,29 @@ impl App {
         Ok(user)
     }
 
-    pub async fn user(&self, id: UserId) -> Result<Option<User>, InternalError> {
-        Ok(users::find(self.db.pool(), id).await?)
+    pub async fn user(self, id: UserId) -> Result<Option<User>, InternalError> {
+        Ok(users::find(self.app.db.pool(), id).await?)
     }
 
     pub async fn user_by_username(
-        &self,
+        self,
         username: &Username,
     ) -> Result<Option<User>, InternalError> {
-        Ok(users::find_by_username(self.db.pool(), username).await?)
+        Ok(users::find_by_username(self.app.db.pool(), username).await?)
     }
 
     pub async fn change_password(
-        &self,
+        self,
         user: &User,
         current: PasswordAttempt,
         new: NewPassword,
     ) -> Result<(), ChangePasswordError> {
-        let hash = users::password_hash(self.db.pool(), user.id).await?;
-        if !self.hasher.verify(current, hash).await? {
+        let hash = users::password_hash(self.app.db.pool(), user.id).await?;
+        if !self.app.hasher.verify(current, hash).await? {
             return Err(ChangePasswordError::WrongPassword);
         }
-        let new_hash = self.hasher.hash(new).await?;
-        users::update_password_hash(self.db.pool(), user.id, &new_hash).await?;
+        let new_hash = self.app.hasher.hash(new).await?;
+        users::update_password_hash(self.app.db.pool(), user.id, &new_hash).await?;
         tracing::info!(user = %user.id, "password changed");
         Ok(())
     }
@@ -168,10 +164,10 @@ impl App {
     /// Sets or clears the user's display name. Returns the updated user, or
     /// `None` if the account no longer exists.
     pub async fn update_display_name(
-        &self,
+        self,
         user: &User,
         display_name: Option<DisplayName>,
     ) -> Result<Option<User>, InternalError> {
-        Ok(users::update_display_name(self.db.pool(), user.id, display_name.as_ref()).await?)
+        Ok(users::update_display_name(self.app.db.pool(), user.id, display_name.as_ref()).await?)
     }
 }

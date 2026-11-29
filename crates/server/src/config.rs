@@ -8,16 +8,26 @@
 //! Unknown keys are rejected so typos fail loudly instead of being ignored.
 //! The raw, deserialised form is then parsed into strongly typed values.
 
-use std::{fmt, net::SocketAddr, num::NonZeroU32, path::PathBuf};
+use std::{
+    fmt,
+    net::SocketAddr,
+    num::NonZeroU32,
+    path::{Path, PathBuf},
+};
 
 use figment::{
     Figment,
     providers::{Env, Format, Serialized, Toml},
 };
+use semitone_app::{
+    InvalidSealingKey, SealingKey, SpotifyClientId, SpotifyClientSecret, SpotifyEndpoints,
+    SpotifySettings,
+};
 use semitone_domain::registration::RegistrationPolicy;
 use semitone_web::{PublicUrl, PublicUrlError};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+use url::Url;
 
 /// Fully validated configuration.
 #[derive(Debug, Clone)]
@@ -26,7 +36,11 @@ pub(crate) struct Config {
     pub(crate) public_url: PublicUrl,
     pub(crate) registration: RegistrationPolicy,
     pub(crate) database: DatabaseConfig,
+    pub(crate) spotify: Option<SpotifySettings>,
 }
+
+/// Where Spotify redirects back to after authorization.
+pub(crate) const SPOTIFY_CALLBACK_PATH: &str = "/connections/spotify/callback";
 
 #[derive(Debug, Clone)]
 pub(crate) struct DatabaseConfig {
@@ -60,6 +74,12 @@ struct RawConfig {
     registration: RegistrationPolicy,
     database_url: Option<DatabaseUrl>,
     database_max_connections: NonZeroU32,
+    /// Seals secrets at rest (base64, 32 bytes). Required by integrations.
+    secret_key: Option<String>,
+    secret_key_file: Option<PathBuf>,
+    spotify_client_id: Option<String>,
+    spotify_client_secret: Option<String>,
+    spotify_client_secret_file: Option<PathBuf>,
 }
 
 /// Defaults for every key that has a sensible one. `database_url` has none.
@@ -73,7 +93,9 @@ struct Defaults {
 
 const DEFAULTS: Defaults = Defaults {
     bind: "127.0.0.1:8080",
-    public_url: "http://localhost:8080",
+    // A loopback IP rather than "localhost": OAuth providers such as Spotify
+    // reject plain-http redirects to anything else.
+    public_url: "http://127.0.0.1:8080",
     registration: "invite-only",
     database_max_connections: 10,
 };
@@ -90,6 +112,31 @@ pub(crate) enum ConfigError {
     MissingDatabaseUrl,
     #[error("`public_url` is invalid: {0}")]
     PublicUrl(#[from] PublicUrlError),
+    #[error("set either `{0}` or `{0}_file`, not both")]
+    AmbiguousSecret(&'static str),
+    #[error("cannot read `{name}_file` ({path}): {source}")]
+    SecretFile {
+        name: &'static str,
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("`secret_key` is invalid: {0}")]
+    SecretKey(#[from] InvalidSealingKey),
+    #[error("`secret_key` (or `secret_key_file`) is required to enable Spotify")]
+    MissingSecretKey,
+    #[error(
+        "Spotify needs both `spotify_client_id` and `spotify_client_secret` (or `spotify_client_secret_file`)"
+    )]
+    IncompleteSpotify,
+    #[error("`spotify_client_id` is not a valid Spotify client id")]
+    SpotifyClientId,
+    #[error("`spotify_client_secret` is not a valid Spotify client secret")]
+    SpotifyClientSecret,
+    #[error(
+        "Spotify only redirects to https URLs or loopback IP addresses (like http://127.0.0.1:8080), \
+         but `public_url` is {0}"
+    )]
+    InsecureSpotifyRedirect(String),
 }
 
 impl Config {
@@ -107,15 +154,76 @@ impl Config {
 
     fn from_figment(figment: &Figment) -> Result<Self, ConfigError> {
         let raw: RawConfig = figment.extract().map_err(Box::new)?;
+        let public_url = PublicUrl::parse(&raw.public_url)?;
+        let secret_key = secret("secret_key", raw.secret_key, raw.secret_key_file.as_deref())?;
+        let client_secret = secret(
+            "spotify_client_secret",
+            raw.spotify_client_secret,
+            raw.spotify_client_secret_file.as_deref(),
+        )?;
+
+        let spotify = match (raw.spotify_client_id, client_secret) {
+            (None, None) => None,
+            (Some(id), Some(client_secret)) => Some(spotify_settings(
+                &public_url,
+                &id,
+                &client_secret,
+                secret_key.as_deref().ok_or(ConfigError::MissingSecretKey)?,
+            )?),
+            _ => return Err(ConfigError::IncompleteSpotify),
+        };
+
         Ok(Self {
             bind: raw.bind,
-            public_url: PublicUrl::parse(&raw.public_url)?,
+            public_url,
             registration: raw.registration,
             database: DatabaseConfig {
                 url: raw.database_url.ok_or(ConfigError::MissingDatabaseUrl)?,
                 max_connections: raw.database_max_connections,
             },
+            spotify,
         })
+    }
+}
+
+fn spotify_settings(
+    public_url: &PublicUrl,
+    client_id: &str,
+    client_secret: &str,
+    secret_key: &str,
+) -> Result<SpotifySettings, ConfigError> {
+    if !public_url.accepts_oauth_redirects() {
+        return Err(ConfigError::InsecureSpotifyRedirect(public_url.to_string()));
+    }
+    let redirect_uri = Url::parse(&public_url.absolute(SPOTIFY_CALLBACK_PATH))
+        .map_err(|e| ConfigError::PublicUrl(PublicUrlError::Malformed(e)))?;
+    Ok(SpotifySettings {
+        client_id: SpotifyClientId::parse(client_id).ok_or(ConfigError::SpotifyClientId)?,
+        client_secret: SpotifyClientSecret::parse(client_secret)
+            .ok_or(ConfigError::SpotifyClientSecret)?,
+        redirect_uri,
+        endpoints: SpotifyEndpoints::spotify(),
+        sealing_key: SealingKey::from_base64(secret_key)?,
+    })
+}
+
+/// A secret given either inline or as a file (e.g. a systemd credential).
+fn secret(
+    name: &'static str,
+    value: Option<String>,
+    file: Option<&Path>,
+) -> Result<Option<String>, ConfigError> {
+    match (value, file) {
+        (Some(_), Some(_)) => Err(ConfigError::AmbiguousSecret(name)),
+        (Some(value), None) => Ok(Some(value)),
+        (None, Some(path)) => std::fs::read_to_string(path)
+            .map(|contents| Some(contents.trim().to_owned()))
+            .map_err(|source| ConfigError::SecretFile {
+                name,
+                path: path.to_owned(),
+                source,
+            }),
+        (None, None) => Ok(None),
     }
 }
 
@@ -162,5 +270,77 @@ mod tests {
             let config = with(&format!("{base}\nregistration = \"{spelling}\"")).unwrap();
             assert_eq!(config.registration, RegistrationPolicy::InviteOnly);
         }
+    }
+
+    const KEY: &str = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=";
+
+    fn spotify(extra: &str) -> Result<Config, ConfigError> {
+        with(&format!(
+            "database_url = \"postgres:///semitone\"\npublic_url = \"https://music.example.org\"\n{extra}"
+        ))
+    }
+
+    #[test]
+    fn spotify_is_optional_but_complete_when_enabled() {
+        assert!(spotify("").unwrap().spotify.is_none());
+        let config = spotify(&format!(
+            "spotify_client_id = \"abc123\"\nspotify_client_secret = \"s3cret\"\nsecret_key = \"{KEY}\""
+        ))
+        .unwrap();
+        let settings = config.spotify.unwrap();
+        assert_eq!(
+            settings.redirect_uri.as_str(),
+            "https://music.example.org/connections/spotify/callback"
+        );
+        assert!(matches!(
+            spotify("spotify_client_id = \"abc123\""),
+            Err(ConfigError::IncompleteSpotify)
+        ));
+        assert!(matches!(
+            spotify("spotify_client_id = \"abc123\"\nspotify_client_secret = \"s3cret\""),
+            Err(ConfigError::MissingSecretKey)
+        ));
+    }
+
+    #[test]
+    fn secrets_can_come_from_files() {
+        let dir = std::env::temp_dir().join(format!("semitone-config-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let key_file = dir.join("key");
+        std::fs::write(&key_file, format!("{KEY}\n")).unwrap();
+        let config = spotify(&format!(
+            "spotify_client_id = \"abc123\"\nspotify_client_secret = \"s3cret\"\nsecret_key_file = \"{}\"",
+            key_file.display()
+        ));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(config.unwrap().spotify.is_some());
+        assert!(matches!(
+            spotify(&format!(
+                "secret_key = \"{KEY}\"\nsecret_key_file = \"/nope\""
+            )),
+            Err(ConfigError::AmbiguousSecret("secret_key"))
+        ));
+    }
+
+    #[test]
+    fn spotify_requires_an_acceptable_redirect() {
+        let creds = format!(
+            "spotify_client_id = \"abc123\"\nspotify_client_secret = \"s3cret\"\nsecret_key = \"{KEY}\""
+        );
+        let at = |url: &str| {
+            with(&format!(
+                "database_url = \"postgres:///semitone\"\npublic_url = \"{url}\"\n{creds}"
+            ))
+        };
+        assert!(matches!(
+            at("http://localhost:8080"),
+            Err(ConfigError::InsecureSpotifyRedirect(_))
+        ));
+        assert!(matches!(
+            at("http://music.example.org"),
+            Err(ConfigError::InsecureSpotifyRedirect(_))
+        ));
+        assert!(at("http://127.0.0.1:8080").is_ok());
+        assert!(at("https://music.example.org").is_ok());
     }
 }

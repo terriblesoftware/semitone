@@ -1,0 +1,55 @@
+//! Feeding playback snapshots through the engine into stored listens.
+//! Provider-agnostic: every integration ends here.
+
+use semitone_db::listening::{self, NewListen, Recorded};
+use semitone_domain::{
+    UserId,
+    catalog::Provider,
+    listening::{ScrobbleRule, Verdict},
+    playback::{self, EngineConfig, Snapshot},
+};
+
+use crate::{App, InternalError};
+
+impl App {
+    /// Advances `user`'s playback engine for `provider` by one snapshot,
+    /// recording any listen that finished. Atomic: the engine's state and
+    /// the listens it produces are committed together.
+    pub(crate) async fn apply_snapshot(
+        &self,
+        user: UserId,
+        provider: Provider,
+        snapshot: Snapshot,
+    ) -> Result<(), InternalError> {
+        let mut tx = self.db.begin().await?;
+        let previous = listening::load_session(&mut *tx, user, provider).await?;
+        let step = playback::advance(&EngineConfig::DEFAULT, previous, snapshot);
+
+        if let Some(finished) = step.finished {
+            match ScrobbleRule::DEFAULT.judge(finished.played, finished.track.duration) {
+                Verdict::Discard => {}
+                Verdict::Listen { scrobbled } => {
+                    let listen = NewListen {
+                        user,
+                        source_track: finished.track.track,
+                        provider,
+                        started_at: finished.started_at,
+                        ended_at: finished.ended_at,
+                        played: finished.played,
+                        track_duration: finished.track.duration,
+                        scrobbled,
+                    };
+                    if listening::record(&mut *tx, &listen).await? == Recorded::Overlapping {
+                        // The engine never produces overlaps on its own; this
+                        // means history was also written another way.
+                        tracing::warn!(%user, ?listen, "skipping a listen that overlaps an existing one");
+                    }
+                }
+            }
+        }
+
+        listening::store_session(&mut *tx, user, provider, step.active.as_ref()).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}

@@ -23,19 +23,25 @@ missing_errors_doc = "allow"
 semitone-domain = { path = "crates/domain" }
 semitone-db = { path = "crates/db" }
 semitone-app = { path = "crates/app" }
+semitone-spotify = { path = "crates/spotify" }
 semitone-web = { path = "crates/web" }
 
 # External crates
 anyhow = "1"
 argon2 = "0.6"
 askama = "0.16"
+base64 = "0.22"
+chacha20poly1305 = "0.11"
 axum = "0.8"
 figment = { version = "0.10", features = ["toml", "env"] }
 getrandom = "0.4"
 phc = "0.6"
+reqwest = { version = "0.13", features = ["json", "form", "query"] }
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
 serde_urlencoded = "0.7"
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "migrate", "time", "macros"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "migrate", "time", "macros"] }
 thiserror = "2"
 time = { version = "0.3", features = ["serde", "formatting", "macros"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
@@ -46,6 +52,7 @@ tower-sessions-sqlx-store = { version = "0.16", features = ["postgres"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 url = { version = "2", features = ["serde"] }
+wiremock = "0.6"
 
 # Password hashing is intentionally expensive; unoptimised it makes debug
 # builds and tests crawl.

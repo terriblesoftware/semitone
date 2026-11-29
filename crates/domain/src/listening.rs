@@ -32,6 +32,32 @@ impl ListeningTime {
         self.0
     }
 
+    /// The elapsed time a (possibly negative) clock difference represents;
+    /// negative differences, e.g. from clock adjustments, count as zero.
+    #[must_use]
+    pub fn from_elapsed(elapsed: time::Duration) -> Self {
+        // Whole milliseconds; anything beyond u64 milliseconds (584 million
+        // years) saturates.
+        Self(
+            u64::try_from(elapsed.whole_milliseconds()).unwrap_or(if elapsed.is_negative() {
+                0
+            } else {
+                u64::MAX
+            }),
+        )
+    }
+
+    /// This amount as a clock duration.
+    #[must_use]
+    pub fn as_elapsed(self) -> time::Duration {
+        time::Duration::milliseconds(i64::try_from(self.0).unwrap_or(i64::MAX))
+    }
+
+    #[must_use]
+    pub const fn saturating_sub(self, rhs: Self) -> Self {
+        Self(self.0.saturating_sub(rhs.0))
+    }
+
     /// Formats as `h:mm:ss` at any magnitude (e.g. for tooltips).
     #[must_use]
     pub const fn exact(self) -> Exact {
@@ -72,13 +98,13 @@ impl Add for ListeningTime {
     type Output = Self;
 
     fn add(self, rhs: Self) -> Self {
-        Self(self.0 + rhs.0)
+        Self(self.0.saturating_add(rhs.0))
     }
 }
 
 impl AddAssign for ListeningTime {
     fn add_assign(&mut self, rhs: Self) {
-        self.0 += rhs.0;
+        *self = *self + rhs;
     }
 }
 
@@ -126,6 +152,56 @@ impl Sum for ScrobbleCount {
     }
 }
 
+/// What a finished listen counts as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    /// Too short to be a deliberate listen (a skip); not recorded at all.
+    Discard,
+    /// Recorded, contributing its listening time; `scrobbled` says whether
+    /// it also counts as a scrobble.
+    Listen { scrobbled: bool },
+}
+
+/// When a listen is recorded, and when it also counts as a scrobble.
+///
+/// Time listened counts for every recorded listen. Scrobbles follow
+/// Last.fm's rule so play counts stay comparable: the track must be longer
+/// than [`Self::min_track`], and the listen must cover at least half of it
+/// or [`Self::absolute`], whichever comes first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScrobbleRule {
+    /// Listens shorter than this are discarded as skips.
+    pub min_listen: ListeningTime,
+    /// Tracks this short or shorter never scrobble.
+    pub min_track: ListeningTime,
+    /// Listening this long always scrobbles (for long tracks).
+    pub absolute: ListeningTime,
+}
+
+impl ScrobbleRule {
+    pub const DEFAULT: Self = Self {
+        min_listen: ListeningTime::from_secs(10),
+        min_track: ListeningTime::from_secs(30),
+        absolute: ListeningTime::from_secs(4 * 60),
+    };
+
+    #[must_use]
+    pub fn judge(&self, played: ListeningTime, track: ListeningTime) -> Verdict {
+        if played < self.min_listen {
+            return Verdict::Discard;
+        }
+        let half = ListeningTime::from_millis(track.as_millis().div_ceil(2));
+        let scrobbled = track > self.min_track && (played >= half || played >= self.absolute);
+        Verdict::Listen { scrobbled }
+    }
+}
+
+impl Default for ScrobbleRule {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,5 +238,53 @@ mod tests {
     fn exact_format_is_always_hms() {
         assert_eq!(mss(11, 55).exact().to_string(), "0:11:55");
         assert_eq!(mss(127 * 60 + 12, 30).exact().to_string(), "127:12:30");
+    }
+
+    #[test]
+    fn skips_are_discarded() {
+        let rule = ScrobbleRule::DEFAULT;
+        assert_eq!(
+            rule.judge(ListeningTime::from_millis(9_999), mss(3, 0)),
+            Verdict::Discard
+        );
+        assert_eq!(
+            rule.judge(ListeningTime::from_secs(10), mss(3, 0)),
+            Verdict::Listen { scrobbled: false }
+        );
+    }
+
+    #[test]
+    fn scrobbles_need_half_the_track_or_four_minutes() {
+        let rule = ScrobbleRule::DEFAULT;
+        let scrobbled =
+            |played, track| rule.judge(played, track) == Verdict::Listen { scrobbled: true };
+        assert!(!scrobbled(mss(1, 29), mss(3, 0)));
+        assert!(scrobbled(mss(1, 30), mss(3, 0)));
+        // A 9-minute movement: two minutes counts as time, not a scrobble.
+        assert!(!scrobbled(mss(2, 0), mss(9, 0)));
+        // A 20-minute movement scrobbles after four minutes.
+        assert!(scrobbled(mss(4, 0), mss(20, 0)));
+        // Very short tracks never scrobble, but their time still counts.
+        assert!(!scrobbled(
+            ListeningTime::from_secs(30),
+            ListeningTime::from_secs(30)
+        ));
+        assert_eq!(
+            rule.judge(ListeningTime::from_secs(25), ListeningTime::from_secs(25)),
+            Verdict::Listen { scrobbled: false }
+        );
+    }
+
+    #[test]
+    fn elapsed_clock_time_converts_without_going_negative() {
+        assert_eq!(
+            ListeningTime::from_elapsed(time::Duration::milliseconds(-5)),
+            ListeningTime::ZERO
+        );
+        assert_eq!(
+            ListeningTime::from_elapsed(time::Duration::milliseconds(1500)).as_millis(),
+            1500
+        );
+        assert_eq!(mss(2, 3).as_elapsed(), time::Duration::seconds(123));
     }
 }

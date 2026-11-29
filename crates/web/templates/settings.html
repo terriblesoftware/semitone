@@ -2,9 +2,36 @@
 {% block title %}Settings{% endblock %}
 {% block content %}
 <h1>Settings</h1>
-{%- if let Some(notice) = notice %}
-<p class="notice" role="status">{{ notice }}</p>
+{%- if let Some(flash) = flash %}
+<p class="{{ flash.class() }}" role="status">{{ flash.message }}</p>
 {%- endif %}
+
+<section class="card" id="spotify">
+  <h2>Spotify</h2>
+  {%- match spotify %}
+  {%- when SpotifySection::Unavailable %}
+  <p class="muted">Spotify is not configured on this instance. An administrator can enable it
+     by registering a Spotify app and setting its credentials.</p>
+  {%- when SpotifySection::Disconnected %}
+  <p>Connect your Spotify account to track what you listen to there. Semitone only asks for
+     read access to your playback.</p>
+  <p><a class="button" href="/connections/spotify/authorize">Connect Spotify</a></p>
+  {%- when SpotifySection::Connected(connected) %}
+  <p>Connected as <strong>{{ connected.name }}</strong> since {{ connected.since }}.
+    {%- if connected.revoked %} <span class="badge danger">Access ended</span>{% else %} <span class="badge ok">Tracking</span>{% endif %}</p>
+  {%- if let Some(problem) = connected.problem %}
+  <p class="alert">{{ problem }}</p>
+  {%- endif %}
+  <div class="actions">
+    {%- if connected.revoked %}
+    <a class="button" href="/connections/spotify/authorize">Reconnect</a>
+    {%- endif %}
+    <form method="post" action="/connections/spotify/disconnect" class="inline">
+      <button type="submit" class="secondary">Disconnect</button>
+    </form>
+  </div>
+  {%- endmatch %}
+</section>
 
 <section class="card">
   <h2>Profile</h2>

@@ -1,0 +1,25 @@
+[package]
+name = "semitone-spotify"
+description = "A small, typed Spotify Web API client: OAuth (authorization code + PKCE) and playback."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+base64.workspace = true
+reqwest.workspace = true
+semitone-domain.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+time.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+wiremock.workspace = true
+
+[lints]
+workspace = true

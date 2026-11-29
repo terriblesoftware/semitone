@@ -15,7 +15,14 @@ use sqlx::PgPool;
 const PASSWORD: &str = "correct horse battery";
 
 fn app(pool: PgPool, registration: RegistrationPolicy) -> App {
-    App::new(Database::from_pool(pool), Settings { registration }).expect("app")
+    App::new(
+        Database::from_pool(pool),
+        Settings {
+            registration,
+            spotify: None,
+        },
+    )
+    .expect("app")
 }
 
 fn registration(username: &str, invite: Option<&InviteCode>) -> Registration {
@@ -32,7 +39,8 @@ fn attempt(password: &str) -> PasswordAttempt {
 }
 
 async fn founder(app: &App) -> User {
-    app.register(registration("founder", None))
+    app.accounts()
+        .register(registration("founder", None))
         .await
         .expect("founder registers")
 }
@@ -41,7 +49,7 @@ async fn founder(app: &App) -> User {
 async fn first_account_founds_the_instance_whatever_the_policy(pool: PgPool) {
     let app = app(pool, RegistrationPolicy::Closed);
     assert_eq!(
-        app.registration_outlook().await.unwrap(),
+        app.accounts().registration_outlook().await.unwrap(),
         RegistrationOutlook::Founder
     );
 
@@ -49,11 +57,11 @@ async fn first_account_founds_the_instance_whatever_the_policy(pool: PgPool) {
     assert_eq!(founder.role, Role::Admin);
 
     assert_eq!(
-        app.registration_outlook().await.unwrap(),
+        app.accounts().registration_outlook().await.unwrap(),
         RegistrationOutlook::Closed
     );
     assert!(matches!(
-        app.register(registration("second", None)).await,
+        app.accounts().register(registration("second", None)).await,
         Err(RegisterError::Denied(AdmissionDenied::Closed))
     ));
 }
@@ -62,7 +70,11 @@ async fn first_account_founds_the_instance_whatever_the_policy(pool: PgPool) {
 async fn open_registration_creates_regular_users(pool: PgPool) {
     let app = app(pool, RegistrationPolicy::Open);
     founder(&app).await;
-    let user = app.register(registration("listener", None)).await.unwrap();
+    let user = app
+        .accounts()
+        .register(registration("listener", None))
+        .await
+        .unwrap();
     assert_eq!(user.role, Role::User);
 }
 
@@ -70,9 +82,12 @@ async fn open_registration_creates_regular_users(pool: PgPool) {
 async fn usernames_are_unique_case_insensitively(pool: PgPool) {
     let app = app(pool, RegistrationPolicy::Open);
     founder(&app).await;
-    app.register(registration("Clara", None)).await.unwrap();
+    app.accounts()
+        .register(registration("Clara", None))
+        .await
+        .unwrap();
     assert!(matches!(
-        app.register(registration("clara", None)).await,
+        app.accounts().register(registration("clara", None)).await,
         Err(RegisterError::UsernameTaken)
     ));
 }
@@ -83,39 +98,45 @@ async fn invites_are_single_use(pool: PgPool) {
     let admin = founder(&app).await;
 
     assert!(matches!(
-        app.register(registration("uninvited", None)).await,
+        app.accounts()
+            .register(registration("uninvited", None))
+            .await,
         Err(RegisterError::Denied(AdmissionDenied::InviteRequired))
     ));
 
     let invite = app
+        .admin()
         .issue_invite(&admin, InviteLifetime::OneWeek)
         .await
         .unwrap();
     let guest = app
+        .accounts()
         .register(registration("guest", Some(&invite.code)))
         .await
         .unwrap();
 
     // A second use fails, and the failed attempt leaves no account behind.
     assert!(matches!(
-        app.register(registration("gatecrasher", Some(&invite.code)))
+        app.accounts()
+            .register(registration("gatecrasher", Some(&invite.code)))
             .await,
         Err(RegisterError::InvalidInvite)
     ));
     assert!(
-        app.user_by_username(&Username::parse("gatecrasher").unwrap())
+        app.accounts()
+            .user_by_username(&Username::parse("gatecrasher").unwrap())
             .await
             .unwrap()
             .is_none()
     );
 
-    let invites = app.list_invites(&admin).await.unwrap();
+    let invites = app.admin().list_invites(&admin).await.unwrap();
     let status = invites[0].status(time::OffsetDateTime::now_utc());
     assert!(matches!(status, InviteStatus::Redeemed(r) if r.by == guest.id));
 
     // Redeemed invites are history and cannot be revoked.
     assert!(matches!(
-        app.revoke_invite(&admin, &invite.code).await,
+        app.admin().revoke_invite(&admin, &invite.code).await,
         Err(AdminError::InviteNotFound)
     ));
 }
@@ -124,9 +145,15 @@ async fn invites_are_single_use(pool: PgPool) {
 async fn only_admins_issue_invites(pool: PgPool) {
     let app = app(pool, RegistrationPolicy::Open);
     founder(&app).await;
-    let user = app.register(registration("listener", None)).await.unwrap();
+    let user = app
+        .accounts()
+        .register(registration("listener", None))
+        .await
+        .unwrap();
     assert!(matches!(
-        app.issue_invite(&user, InviteLifetime::OneDay).await,
+        app.admin()
+            .issue_invite(&user, InviteLifetime::OneDay)
+            .await,
         Err(AdminError::Forbidden(_))
     ));
 }
@@ -135,10 +162,18 @@ async fn only_admins_issue_invites(pool: PgPool) {
 async fn sign_in_checks_password_and_status(pool: PgPool) {
     let app = app(pool, RegistrationPolicy::Open);
     let admin = founder(&app).await;
-    let user = app.register(registration("listener", None)).await.unwrap();
+    let user = app
+        .accounts()
+        .register(registration("listener", None))
+        .await
+        .unwrap();
 
     assert_eq!(
-        app.sign_in("LISTENER", attempt(PASSWORD)).await.unwrap().id,
+        app.accounts()
+            .sign_in("LISTENER", attempt(PASSWORD))
+            .await
+            .unwrap()
+            .id,
         user.id
     );
     for (login, password) in [
@@ -148,18 +183,19 @@ async fn sign_in_checks_password_and_status(pool: PgPool) {
     ] {
         assert!(
             matches!(
-                app.sign_in(login, attempt(password)).await,
+                app.accounts().sign_in(login, attempt(password)).await,
                 Err(SignInError::InvalidCredentials)
             ),
             "{login:?} / {password:?}"
         );
     }
 
-    app.change_status(&admin, user.id, StatusChange::Disable)
+    app.admin()
+        .change_status(&admin, user.id, StatusChange::Disable)
         .await
         .unwrap();
     assert!(matches!(
-        app.sign_in("listener", attempt(PASSWORD)).await,
+        app.accounts().sign_in("listener", attempt(PASSWORD)).await,
         Err(SignInError::Disabled)
     ));
 }
@@ -170,36 +206,44 @@ async fn the_last_active_admin_is_protected(pool: PgPool) {
     let admin = founder(&app).await;
 
     assert!(matches!(
-        app.change_role(&admin, admin.id, Role::User).await,
+        app.admin().change_role(&admin, admin.id, Role::User).await,
         Err(AdminError::LastAdmin)
     ));
     assert!(matches!(
-        app.change_status(&admin, admin.id, StatusChange::Disable)
+        app.admin()
+            .change_status(&admin, admin.id, StatusChange::Disable)
             .await,
         Err(AdminError::CannotDisableSelf)
     ));
 
     // With a second admin, the first may step down.
-    let other = app.register(registration("other", None)).await.unwrap();
     let other = app
+        .accounts()
+        .register(registration("other", None))
+        .await
+        .unwrap();
+    let other = app
+        .admin()
         .change_role(&admin, other.id, Role::Admin)
         .await
         .unwrap();
     let demoted = app
+        .admin()
         .change_role(&admin, admin.id, Role::Editor)
         .await
         .unwrap();
     assert_eq!(demoted.role, Role::Editor);
 
     // Now `other` is the last one, and cannot be disabled by anyone.
-    let refreshed_admin = app.user(admin.id).await.unwrap().unwrap();
+    let refreshed_admin = app.accounts().user(admin.id).await.unwrap().unwrap();
     assert!(matches!(
-        app.change_status(&refreshed_admin, other.id, StatusChange::Disable)
+        app.admin()
+            .change_status(&refreshed_admin, other.id, StatusChange::Disable)
             .await,
         Err(AdminError::Forbidden(_))
     ));
     assert!(matches!(
-        app.change_role(&other, other.id, Role::User).await,
+        app.admin().change_role(&other, other.id, Role::User).await,
         Err(AdminError::LastAdmin)
     ));
 }
@@ -211,15 +255,24 @@ async fn change_password_requires_the_current_one(pool: PgPool) {
     let new = || NewPassword::new("a whole new password".into()).unwrap();
 
     assert!(matches!(
-        app.change_password(&user, attempt("wrong"), new()).await,
+        app.accounts()
+            .change_password(&user, attempt("wrong"), new())
+            .await,
         Err(semitone_app::ChangePasswordError::WrongPassword)
     ));
-    app.change_password(&user, attempt(PASSWORD), new())
+    app.accounts()
+        .change_password(&user, attempt(PASSWORD), new())
         .await
         .unwrap();
-    assert!(app.sign_in("founder", attempt(PASSWORD)).await.is_err());
     assert!(
-        app.sign_in("founder", attempt("a whole new password"))
+        app.accounts()
+            .sign_in("founder", attempt(PASSWORD))
+            .await
+            .is_err()
+    );
+    assert!(
+        app.accounts()
+            .sign_in("founder", attempt("a whole new password"))
             .await
             .is_ok()
     );

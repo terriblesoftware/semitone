@@ -1,0 +1,17 @@
+{#- Refreshes itself every 15 s; the server renders the same panel again. #}
+<section class="now-playing" hx-get="/user/{{ now_playing.username }}/now-playing" hx-trigger="every 15s" hx-swap="outerHTML">
+  {%- if let Some(track) = now_playing.track %}
+  {%- if let Some(image) = track.image %}
+  <img class="cover" src="{{ image }}" alt="" width="64" height="64" loading="lazy">
+  {%- endif %}
+  <div class="now-playing-body">
+    <p class="eyebrow">{% if track.playing %}Now playing{% else %}Paused{% endif %}</p>
+    <p class="now-title">{{ track.title }}</p>
+    <p class="muted">{{ track.artists }}{% if let Some(release) = track.release %} · {{ release }}{% endif %}</p>
+    <div class="progress-row">
+      <progress value="{{ track.position.as_millis() }}" max="{{ track.duration.as_millis() }}"></progress>
+      <span class="muted tabular">{{ track.position }} / {{ track.duration }}</span>
+    </div>
+  </div>
+  {%- endif %}
+</section>

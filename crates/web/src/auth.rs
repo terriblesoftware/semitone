@@ -32,7 +32,7 @@ impl FromRequestParts<WebState> for Viewer {
         let session = session(parts)?;
         let user = match session.get::<UserId>(USER_KEY).await? {
             None => None,
-            Some(id) => match state.app.user(id).await? {
+            Some(id) => match state.app.accounts().user(id).await? {
                 Some(user) if user.is_active() => Some(user),
                 // Deleted or disabled since signing in: end the session.
                 _ => {

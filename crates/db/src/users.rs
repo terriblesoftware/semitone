@@ -10,7 +10,7 @@ use sqlx::PgExecutor;
 use thiserror::Error;
 use time::OffsetDateTime;
 
-use crate::{DbError, error::violated_constraint, role::DbRole};
+use crate::{DbError, enums::DbRole, error::violated_constraint};
 
 /// A user row exactly as stored. Never leaves this module.
 struct UserRecord {

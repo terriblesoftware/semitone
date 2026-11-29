@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH existing AS (\n            SELECT person_id FROM person_links WHERE provider = $1 AND external_id = $2\n        ), created AS (\n            INSERT INTO persons (name) SELECT $3 WHERE NOT EXISTS (SELECT 1 FROM existing)\n            RETURNING id\n        ), linked AS (\n            INSERT INTO person_links (provider, external_id, person_id)\n            SELECT $1, $2, id FROM created\n        )\n        SELECT coalesce((SELECT person_id FROM existing), (SELECT id FROM created)) AS \"id!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "provider",
+            "kind": {
+              "Enum": [
+                "spotify"
+              ]
+            }
+          }
+        },
+        "Text",
+        {
+          "Custom": {
+            "name": "person_name",
+            "kind": {
+              "Domain": "Text"
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "38df56809c940d23b54eb154f3b9443e31821989e62dfa4e1f9da367ec80d4d0"
+}

@@ -41,3 +41,33 @@ entity_id!(
     /// Identifies a user account.
     UserId
 );
+
+entity_id!(
+    /// Identifies a person or group: composer, performer, ensemble, ...
+    PersonId
+);
+
+entity_id!(
+    /// Identifies a work node: a whole work or one of its movements.
+    WorkId
+);
+
+entity_id!(
+    /// Identifies a recording: one performance of one work node.
+    RecordingId
+);
+
+entity_id!(
+    /// Identifies a release (album, single, ...).
+    ReleaseId
+);
+
+entity_id!(
+    /// Identifies a provider's item (e.g. a Spotify track) as seen by Semitone.
+    SourceTrackId
+);
+
+entity_id!(
+    /// Identifies one listen.
+    ListenId
+);

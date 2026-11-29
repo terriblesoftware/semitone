@@ -15,7 +15,7 @@ serde.workspace = true
 serde_urlencoded.workspace = true
 thiserror.workspace = true
 time.workspace = true
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["time", "macros"] }
 tower.workspace = true
 tower-http.workspace = true
 tower-sessions.workspace = true
@@ -27,6 +27,7 @@ url.workspace = true
 semitone-db.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
+url.workspace = true
 
 [lints]
 workspace = true

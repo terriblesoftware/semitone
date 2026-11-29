@@ -3,6 +3,8 @@
 
 use std::{collections::BTreeMap, fmt::Display};
 
+use crate::format::capitalise;
+
 /// Per-field error messages for one form submission.
 #[derive(Debug, Default)]
 pub(crate) struct FieldErrors(BTreeMap<&'static str, String>);
@@ -50,16 +52,6 @@ pub(crate) fn optional<T, E>(
     } else {
         parse(input).map(Some)
     }
-}
-
-/// Domain errors read as sentence fragments ("must be at least 8
-/// characters"); forms show them as sentences.
-fn capitalise(message: &str) -> String {
-    let mut chars = message.chars();
-    chars
-        .next()
-        .map(|first| first.to_uppercase().chain(chars).collect())
-        .unwrap_or_default()
 }
 
 /// A tuple of `Option`s that is complete only when every element is `Some`.

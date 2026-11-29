@@ -3,14 +3,15 @@
 use askama::Template;
 use axum::{
     Form, Router,
-    extract::{Query, State},
+    extract::State,
     http::StatusCode,
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},
 };
-use semitone_app::{App, ChangePasswordError};
+use semitone_app::{App, ChangePasswordError, SpotifyConnection};
 use semitone_domain::{
     account::{DisplayName, User},
+    connection::ConnectionStatus,
     credentials::{NewPassword, PasswordAttempt},
 };
 use serde::Deserialize;
@@ -20,7 +21,9 @@ use crate::{
     WebState,
     auth::{self, SignedIn},
     error::WebError,
+    flash::Flash,
     form::{FieldErrors, optional},
+    format,
     page::{Chrome, render, render_with},
 };
 
@@ -35,17 +38,57 @@ pub(super) fn routes() -> Router<WebState> {
 #[template(path = "settings.html")]
 struct SettingsPage {
     chrome: Chrome,
+    flash: Option<Flash>,
     username: String,
     display_name: String,
     profile_errors: FieldErrors,
     password_errors: FieldErrors,
-    notice: Option<&'static str>,
+    spotify: SpotifySection,
+}
+
+/// The state of the Spotify integration, as the settings page shows it.
+enum SpotifySection {
+    /// The instance has no Spotify app configured.
+    Unavailable,
+    Disconnected,
+    Connected(ConnectedSpotify),
+}
+
+struct ConnectedSpotify {
+    name: String,
+    since: String,
+    /// Spotify no longer accepts our access; reconnecting is required.
+    revoked: bool,
+    problem: Option<String>,
+}
+
+impl SpotifySection {
+    fn new(enabled: bool, connection: Option<SpotifyConnection>) -> Self {
+        match (enabled, connection) {
+            (false, _) => Self::Unavailable,
+            (true, None) => Self::Disconnected,
+            (true, Some(connection)) => Self::Connected(ConnectedSpotify {
+                name: connection
+                    .display_name
+                    .unwrap_or(connection.spotify_user_id),
+                since: format::date(connection.connected_at),
+                revoked: connection.status == ConnectionStatus::Revoked,
+                problem: connection.last_error,
+            }),
+        }
+    }
 }
 
 impl SettingsPage {
-    fn new(chrome: Chrome, user: &User) -> Self {
-        Self {
+    async fn load(
+        app: &App,
+        session: &Session,
+        chrome: Chrome,
+        user: &User,
+    ) -> Result<Self, WebError> {
+        Ok(Self {
             chrome,
+            flash: Flash::take(session).await?,
             username: user.username.to_string(),
             display_name: user
                 .display_name
@@ -54,35 +97,21 @@ impl SettingsPage {
                 .unwrap_or_default(),
             profile_errors: FieldErrors::default(),
             password_errors: FieldErrors::default(),
-            notice: None,
-        }
+            spotify: SpotifySection::new(
+                app.spotify().is_enabled(),
+                app.spotify().connection(user).await?,
+            ),
+        })
     }
 }
 
-/// Which section was just saved (post/redirect/get).
-#[derive(Debug, Clone, Copy, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Saved {
-    Profile,
-    Password,
-}
-
-#[derive(Deserialize)]
-struct SettingsQuery {
-    saved: Option<Saved>,
-}
-
 async fn page(
+    State(app): State<App>,
     SignedIn(user): SignedIn,
+    session: Session,
     chrome: Chrome,
-    Query(query): Query<SettingsQuery>,
 ) -> Result<Response, WebError> {
-    let mut page = SettingsPage::new(chrome, &user);
-    page.notice = query.saved.map(|saved| match saved {
-        Saved::Profile => "Profile saved.",
-        Saved::Password => "Password changed.",
-    });
-    render(&page)
+    render(&SettingsPage::load(&app, &session, chrome, &user).await?)
 }
 
 #[derive(Deserialize)]
@@ -104,18 +133,20 @@ async fn update_profile(
     );
 
     let Some((display_name,)) = errors.complete((display_name,)) else {
-        let mut page = SettingsPage::new(chrome, &user);
+        let mut page = SettingsPage::load(&app, &session, chrome, &user).await?;
         page.display_name = form.display_name;
         page.profile_errors = errors;
         return render_with(StatusCode::UNPROCESSABLE_ENTITY, &page);
     };
 
     if app
+        .accounts()
         .update_display_name(&user, display_name)
         .await?
         .is_some()
     {
-        Ok(Redirect::to("/settings?saved=profile").into_response())
+        Flash::notice("Profile saved.").set(&session).await?;
+        Ok(Redirect::to("/settings").into_response())
     } else {
         // The account vanished mid-request.
         auth::sign_out(&session).await?;
@@ -133,6 +164,7 @@ struct PasswordForm {
 async fn change_password(
     State(app): State<App>,
     SignedIn(user): SignedIn,
+    session: Session,
     chrome: Chrome,
     Form(form): Form<PasswordForm>,
 ) -> Result<Response, WebError> {
@@ -147,8 +179,11 @@ async fn change_password(
     let new = errors.check("new_password", NewPassword::new(form.new_password));
 
     if let Some((current, new)) = errors.complete((current, new)) {
-        match app.change_password(&user, current, new).await {
-            Ok(()) => return Ok(Redirect::to("/settings?saved=password").into_response()),
+        match app.accounts().change_password(&user, current, new).await {
+            Ok(()) => {
+                Flash::notice("Password changed.").set(&session).await?;
+                return Ok(Redirect::to("/settings").into_response());
+            }
             Err(ChangePasswordError::WrongPassword) => {
                 errors.add("current_password", "That is not your current password.");
             }
@@ -156,7 +191,7 @@ async fn change_password(
         }
     }
 
-    let mut page = SettingsPage::new(chrome, &user);
+    let mut page = SettingsPage::load(&app, &session, chrome, &user).await?;
     page.password_errors = errors;
     render_with(StatusCode::UNPROCESSABLE_ENTITY, &page)
 }

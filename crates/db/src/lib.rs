@@ -6,11 +6,16 @@
 //! types at the boundary; a row that violates a domain invariant surfaces as
 //! [`DbError::Corrupt`] instead of leaking an invalid value upward.
 
+mod convert;
 mod database;
+mod enums;
 mod error;
-mod role;
 
+pub mod catalog;
 pub mod invites;
+pub mod listening;
+pub mod spotify_accounts;
+pub mod stats;
 pub mod users;
 
 pub use database::{Database, Lock, Transaction};

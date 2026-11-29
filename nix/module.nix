@@ -90,6 +90,40 @@ in
       };
     };
 
+    secretKeyFile = mkOption {
+      type = types.nullOr types.path;
+      default = null;
+      example = "/run/secrets/semitone-secret-key";
+      description = ''
+        File containing the instance's secret key: 32 random bytes, base64
+        encoded (`head -c 32 /dev/urandom | base64`). It encrypts OAuth tokens
+        at rest, so keep it safe: losing it means users must reconnect their
+        services. Required by {option}`services.semitone.spotify.enable`.
+        Passed to the service as a systemd credential, never via the Nix store.
+      '';
+    };
+
+    spotify = {
+      enable = mkEnableOption "listening tracking via Spotify";
+
+      clientId = mkOption {
+        type = types.str;
+        example = "0123456789abcdef0123456789abcdef";
+        description = ''
+          Client id of a Spotify app registered at
+          <https://developer.spotify.com/dashboard>. Its redirect URI must be
+          `''${publicUrl}/connections/spotify/callback`. In development mode,
+          each user must also be added to the app's user list.
+        '';
+      };
+
+      clientSecretFile = mkOption {
+        type = types.path;
+        example = "/run/secrets/spotify-client-secret";
+        description = "File containing the Spotify app's client secret.";
+      };
+    };
+
     environmentFile = mkOption {
       type = types.nullOr types.path;
       default = null;
@@ -138,6 +172,10 @@ in
         '';
       }
       {
+        assertion = cfg.spotify.enable -> cfg.secretKeyFile != null;
+        message = "services.semitone: spotify.enable requires secretKeyFile (it encrypts Spotify tokens).";
+      }
+      {
         assertion = !cfg.database.createLocally || cfg.database.name == cfg.user;
         message = ''
           services.semitone: with database.createLocally, database.name must
@@ -181,13 +219,22 @@ in
         SEMITONE_DATABASE_MAX_CONNECTIONS = toString cfg.database.maxConnections;
         RUST_LOG = cfg.logLevel;
       }
-      // optionalAttrs cfg.database.createLocally { SEMITONE_DATABASE_URL = localDatabaseUrl; };
+      // optionalAttrs cfg.database.createLocally { SEMITONE_DATABASE_URL = localDatabaseUrl; }
+      # `%d` is the unit's credentials directory (see LoadCredential below).
+      // optionalAttrs (cfg.secretKeyFile != null) { SEMITONE_SECRET_KEY_FILE = "%d/secret-key"; }
+      // optionalAttrs cfg.spotify.enable {
+        SEMITONE_SPOTIFY_CLIENT_ID = cfg.spotify.clientId;
+        SEMITONE_SPOTIFY_CLIENT_SECRET_FILE = "%d/spotify-client-secret";
+      };
 
       serviceConfig = {
         ExecStart = lib.getExe cfg.package;
         User = cfg.user;
         Group = cfg.group;
         EnvironmentFile = lib.mkIf (cfg.environmentFile != null) cfg.environmentFile;
+        LoadCredential =
+          optional (cfg.secretKeyFile != null) "secret-key:${cfg.secretKeyFile}"
+          ++ optional cfg.spotify.enable "spotify-client-secret:${cfg.spotify.clientSecretFile}";
         Restart = "on-failure";
         RestartSec = 5;
 

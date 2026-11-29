@@ -1,0 +1,160 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO spotify_accounts\n            (user_id, spotify_user_id, display_name, access_token, refresh_token, access_expires_at)\n        VALUES ($1, $2, $3, $4, $5, $6)\n        ON CONFLICT (user_id) DO UPDATE SET\n            spotify_user_id = EXCLUDED.spotify_user_id,\n            display_name = EXCLUDED.display_name,\n            access_token = EXCLUDED.access_token,\n            refresh_token = EXCLUDED.refresh_token,\n            access_expires_at = EXCLUDED.access_expires_at,\n            status = 'active',\n            last_error = NULL,\n            next_poll_at = now(),\n            connected_at = now()\n        RETURNING user_id, spotify_user_id, display_name, access_token, refresh_token,\n                  access_expires_at, status AS \"status: DbConnectionStatus\", last_error, connected_at\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "spotify_accounts",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "spotify_user_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "spotify_accounts",
+            "name": "spotify_user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "spotify_accounts",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "access_token",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "spotify_accounts",
+            "name": "access_token"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "refresh_token",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "spotify_accounts",
+            "name": "refresh_token"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "access_expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "spotify_accounts",
+            "name": "access_expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "status: DbConnectionStatus",
+        "type_info": {
+          "Custom": {
+            "name": "connection_status",
+            "kind": {
+              "Enum": [
+                "active",
+                "revoked"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "spotify_accounts",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "last_error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "spotify_accounts",
+            "name": "last_error"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "connected_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "spotify_accounts",
+            "name": "connected_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        {
+          "Custom": {
+            "name": "external_id",
+            "kind": {
+              "Domain": "Text"
+            }
+          }
+        },
+        "Text",
+        {
+          "Custom": {
+            "name": "sealed_secret",
+            "kind": {
+              "Domain": "Bytea"
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "sealed_secret",
+            "kind": {
+              "Domain": "Bytea"
+            }
+          }
+        },
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "93d45d415867160bad4ef61a4e46c285921e36e8756531f721cfb6dceb038111"
+}

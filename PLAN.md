@@ -288,7 +288,8 @@ domain  ← pure types + invariants, no I/O (parse, don't validate)
  db     ← sqlx repositories; rows → domain types at the boundary; Postgres
   ▲       DOMAINs/enums/CHECKs mirror every domain invariant
  app    ← use cases: authorization, cross-entity invariants, transactions;
-  ▲       one error enum per use case + opaque InternalError
+  ▲       grouped into per-area services (app.accounts(), app.admin(),
+  ▲       app.spotify(), app.stats()); one error enum per use case
  web    ← axum handlers: parse request → call one use case → render
   ▲
 server  ← config, wiring, lifecycle (the `semitone` binary)
@@ -467,13 +468,25 @@ few minutes.
 - Base layout/templates and htmx
 - Nix flake: dev shell with local Postgres, package, NixOS module, VM test
 
-**Milestone 1: Spotify → time + scrobbles** (first useful version)
-- Spotify OAuth connect, token encryption and refresh
-- Poller + playback engine + listens + now playing
-- Minimal catalog: SourceTrack → auto-created Work + Recording (Spotify artists as performers,
-  headline = performer, known composers promoted)
-- Profile page: recent listens, total time and scrobbles, top artists/works/recordings (7d/30d/all)
-  with a time/scrobbles toggle
+**Milestone 1: Spotify → time + scrobbles** (first useful version), done 2026-11-29
+- Spotify OAuth (authorization code + PKCE). Tokens are sealed at rest with XChaCha20-Poly1305,
+  bound to their purpose.
+- The poller is scheduled from the database: due accounts are claimed with leases, intervals
+  adapt (≤ 10 s while playing, tighter near the end of a track), and failures back off.
+  Revocation stops polling.
+- A pure **playback engine** in `domain`: pauses, seeks, repeats and track changes, with the
+  interval split between tracks and no overlapping listens. The DB enforces this too, through
+  the `listens_no_overlap` exclusion constraint.
+- Minimal catalog: SourceTrack → auto-created Work + Recording. Spotify artists become
+  performers with headline = performer, and known composers are promoted. Tracks with the same
+  ISRC are one recording.
+- Profile page: now playing (refreshed by htmx), totals, top artists/works/recordings by period
+  with a time/scrobbles ranking, and recent listens.
+- NixOS module: `secretKeyFile`, `spotify.*`, with secrets passed as systemd credentials.
+- *Deferred*:
+  - Filling gaps from `recently-played` after downtime (now in M3, with the importers, because
+    it needs the same dedup logic).
+  - Per-user time zones for dates (M4).
 
 **Milestone 2: Real catalog**
 - MusicBrainz client + enrichment jobs (ISRC → recording → work → composer)
@@ -485,6 +498,7 @@ few minutes.
 
 **Milestone 3: Imports & more sources**
 - Spotify Extended Streaming History import (+ dedup)
+- Gap filling from Spotify `recently-played` after poller downtime (estimated listens)
 - Jellyfin: server registration, user linking, session poller, webhook endpoint
 - ListenBrainz-compatible submit API + API tokens
 - Last.fm / ListenBrainz importers, data export

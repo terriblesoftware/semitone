@@ -14,6 +14,7 @@
 mod assets;
 mod auth;
 mod error;
+mod flash;
 mod form;
 mod format;
 mod htmx;

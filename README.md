@@ -4,9 +4,9 @@ A self-hosted music scrobbler, in the spirit of Last.fm, that tracks **how long 
 listen** (to the millisecond) as well as classic scrobbles. It understands music the way it is
 written: composers, works and their movements, and the many recordings of each.
 
-> **Status:** Milestone 0 is complete: accounts, sessions, registration policy and invites, admin
-> tools, and Nix deployment. Spotify tracking is next. See [`PLAN.md`](PLAN.md) for the design
-> and roadmap.
+> **Status:** Milestones 0 and 1 are complete. That covers accounts, invites and administration,
+> plus **Spotify tracking**: exact listening time and scrobbles, now playing, and top
+> artists, works and recordings. See [`PLAN.md`](PLAN.md) for the design and roadmap.
 
 ## Deploying on NixOS
 
@@ -23,6 +23,13 @@ inputs.semitone.url = "git+https://…/semitone";
     publicUrl = "https://music.example.org";
     registration = "invite-only";      # "open" | "invite-only" | "closed"
     # database.createLocally = true;   # default: local PostgreSQL over peer auth
+
+    secretKeyFile = "/run/secrets/semitone-secret-key";  # head -c 32 /dev/urandom | base64
+    spotify = {
+      enable = true;
+      clientId = "…";
+      clientSecretFile = "/run/secrets/spotify-client-secret";
+    };
   };
 
   services.caddy.virtualHosts."music.example.org".extraConfig =
@@ -32,6 +39,21 @@ inputs.semitone.url = "git+https://…/semitone";
 
 The first account registered on a fresh instance becomes its administrator, whatever the
 registration policy says. That administrator can then issue invites from `/admin`.
+
+### Connecting Spotify
+
+1. Create an app at <https://developer.spotify.com/dashboard>. Select the **Web API** and
+   add the redirect URI `https://<your public_url>/connections/spotify/callback`.
+2. Spotify only accepts `https` redirect URIs, or `http` to a loopback IP such as
+   `http://127.0.0.1:8080`. It never accepts `localhost`. Semitone refuses to start with a
+   `public_url` that Spotify would reject.
+3. In Development Mode the app owner needs Spotify Premium. Every listener must be added under
+   **User Management** (up to 25 users). Spotify refuses unlisted accounts, and the settings
+   page then shows Spotify's reason.
+4. Users connect from **Settings → Spotify**. Semitone asks only for read access to playback.
+
+OAuth tokens are encrypted at rest (XChaCha20-Poly1305) with `secret_key`. Losing the key
+only means users have to reconnect.
 
 ### Configuration reference
 
@@ -43,8 +65,11 @@ environment variables. Unknown keys are rejected.
 | `database_url` | *(required)* | e.g. `postgres:///semitone?host=/run/postgresql&user=semitone` |
 | `database_max_connections` | `10` | |
 | `bind` | `127.0.0.1:8080` | |
-| `public_url` | `http://localhost:8080` | Site root only; `https` makes cookies `Secure` |
+| `public_url` | `http://127.0.0.1:8080` | Site root only; `https` makes cookies `Secure` |
 | `registration` | `invite-only` | `open`, `invite-only` or `closed` |
+| `secret_key` / `secret_key_file` | | 32 random bytes, base64. Encrypts tokens at rest. Required for Spotify |
+| `spotify_client_id` | | Enables Spotify tracking |
+| `spotify_client_secret` / `spotify_client_secret_file` | | |
 
 ## Development
 
@@ -63,9 +88,12 @@ nix flake check      # package build + NixOS VM integration test
 
 ```
 domain → db → app → web → server
+              ▲
+              spotify (typed Web API client)
 ```
 
-- **domain**: pure types. Each one upholds its invariants at construction.
+- **domain**: pure types. Each one upholds its invariants at construction. Includes the
+  **playback engine**, which turns player snapshots into listens with exact listening time.
 - **db**: Postgres repositories. The schema's domains and constraints mirror the Rust invariants.
 - **app**: use cases. Each has its own error type.
 - **web**: thin axum handlers that render askama templates enhanced with htmx.

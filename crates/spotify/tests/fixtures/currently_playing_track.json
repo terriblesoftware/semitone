@@ -1,0 +1,35 @@
+{
+  "timestamp": 1764400000000,
+  "context": { "type": "album", "uri": "spotify:album:2yvjdsdJtSuqVjRx4J35pL" },
+  "progress_ms": 61230,
+  "is_playing": true,
+  "currently_playing_type": "track",
+  "actions": { "disallows": { "resuming": true } },
+  "item": {
+    "type": "track",
+    "id": "5uIX4NtMHX5WnwPkXZ6Z5s",
+    "name": "Goldberg Variations, BWV 988: Aria",
+    "duration_ms": 184733,
+    "explicit": false,
+    "is_local": false,
+    "track_number": 1,
+    "disc_number": 1,
+    "uri": "spotify:track:5uIX4NtMHX5WnwPkXZ6Z5s",
+    "external_ids": { "isrc": "usSM18100116" },
+    "artists": [
+      { "id": "5aIqB5nVVvmFsvSdExz408", "name": "Johann Sebastian Bach", "type": "artist" },
+      { "id": "13p5Aiq0L4ZpcBlNMoskhm", "name": "Glenn Gould", "type": "artist" },
+      { "id": null, "name": "Unknown Guest", "type": "artist" }
+    ],
+    "album": {
+      "id": "2yvjdsdJtSuqVjRx4J35pL",
+      "name": "Bach: The Goldberg Variations (1981 Recording)",
+      "album_type": "album",
+      "images": [
+        { "url": "https://i.scdn.co/image/small", "width": 64, "height": 64 },
+        { "url": "https://i.scdn.co/image/large", "width": 640, "height": 640 },
+        { "url": "https://i.scdn.co/image/medium", "width": 300, "height": 300 }
+      ]
+    }
+  }
+}

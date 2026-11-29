@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT r.id, r.title::text AS \"title!\",\n               array(\n                   SELECT p.name::text FROM recording_headliners h\n                   JOIN persons p ON p.id = h.person_id\n                   WHERE h.recording_id = r.id\n                   ORDER BY h.ordinal, p.id\n               ) AS \"artists!\",\n               sum(l.played)::bigint AS \"played!\",\n               count(*) FILTER (WHERE l.scrobbled) AS \"scrobbles!\"\n        FROM listens l\n        JOIN source_tracks st ON st.id = l.source_track_id\n        JOIN recordings r ON r.id = st.recording_id\n        WHERE l.user_id = $1 AND ($2::timestamptz IS NULL OR l.started_at >= $2)\n        GROUP BY r.id\n        ORDER BY CASE WHEN $3 THEN sum(l.played) ELSE count(*) FILTER (WHERE l.scrobbled) END DESC,\n                 sum(l.played) DESC, r.id\n        LIMIT $4\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "recordings",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "artists!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "played!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "scrobbles!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Timestamptz",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "dafb9c82f99c92610eee7eb0716ba57d319709dbf831e505a8ea666afb1a981f"
+}

@@ -13,6 +13,10 @@ pub enum InternalError {
     Entropy(String),
     #[error("a blocking task failed: {0}")]
     Task(#[from] tokio::task::JoinError),
+    #[error("sealed secret: {0}")]
+    Sealing(String),
+    #[error("startup: {0}")]
+    Startup(String),
 }
 
 /// Lets `?` lift both [`InternalError`] and [`DbError`] into a use-case error
