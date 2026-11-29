@@ -21,6 +21,7 @@
         <a href="/charts">Charts</a>
         {%- if let Some(viewer) = chrome.viewer %}
         <a href="/user/{{ viewer.username }}">{{ viewer.username }}</a>
+        <a href="/bookmarks">Bookmarks</a>
         {%- if viewer.is_admin %}
         <a href="/admin">Admin</a>
         {%- endif %}

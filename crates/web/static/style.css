@@ -301,3 +301,6 @@ fieldset.choices legend { font-weight: 600; margin-bottom: 0.35rem; padding: 0; 
 .title-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .title-row h1 { margin-right: auto; }
 button.loved { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+
+table.compare th[scope="row"] { font-weight: 500; color: var(--text); font-size: 0.95rem; }
+table.compare td { text-align: right; white-space: nowrap; }

@@ -512,6 +512,58 @@ async fn profile_visibility_is_the_owners_choice(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn bookmarks_and_comparisons_are_on_request(pool: PgPool) {
+    let other_pool = pool.clone();
+    let mut robert = Browser::new(pool, RegistrationPolicy::Open).await;
+    register(&mut robert, "robert", "").await;
+    let mut clara = Browser::new(other_pool.clone(), RegistrationPolicy::Open).await;
+    register(&mut clara, "clara", "").await;
+
+    let own = body(clara.get("/user/clara").await).await;
+    assert!(
+        !own.contains("Compare with you") && !own.contains(">Bookmark<"),
+        "not on one's own profile"
+    );
+    let profile = body(clara.get("/user/robert").await).await;
+    assert!(profile.contains("Compare with you") && profile.contains("Bookmark"));
+
+    let saved = clara
+        .post_form("/user/robert/bookmark", &[("bookmarked", "true")])
+        .await;
+    assert_eq!(saved.status(), StatusCode::SEE_OTHER);
+    let list = body(clara.get("/bookmarks").await).await;
+    assert!(list.contains(r#"href="/user/robert""#));
+    assert!(
+        !body(robert.get("/bookmarks").await)
+            .await
+            .contains(r#"href="/user/clara""#)
+    );
+    assert!(
+        body(clara.get("/user/robert").await)
+            .await
+            .contains("Bookmarked ✓")
+    );
+
+    let compare = clara.get("/user/robert/compare").await;
+    assert_eq!(compare.status(), StatusCode::OK);
+    assert!(
+        body(compare)
+            .await
+            .contains("Not enough listening to compare yet")
+    );
+    assert_eq!(
+        clara.get("/user/clara/compare").await.status(),
+        StatusCode::NOT_FOUND
+    );
+    let mut stranger = Browser::new(other_pool, RegistrationPolicy::Open).await;
+    assert_eq!(
+        stranger.get("/user/robert/compare").await.status(),
+        StatusCode::SEE_OTHER,
+        "sign in first"
+    );
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
 async fn reports_open_on_the_current_period_and_navigate(pool: PgPool) {
     let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
     register(&mut browser, "listener", "").await;

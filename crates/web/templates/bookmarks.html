@@ -1,0 +1,24 @@
+{% extends "layout.html" %}
+{% block title %}Bookmarks{% endblock %}
+{% block content %}
+<h1>Bookmarks</h1>
+<p class="muted">People you bookmarked, for quick access. Only you can see this list, and nobody is told.</p>
+<section class="card">
+  {%- if people.is_empty() %}
+  <p class="muted">No bookmarks yet. Use “Bookmark” on someone's profile.</p>
+  {%- else %}
+  <ul class="history">
+    {%- for person in people %}
+    <li>
+      <div><a class="rank-title" href="/user/{{ person.username }}">{{ person.public_name }}</a>
+        <span class="muted">@{{ person.username }}</span></div>
+      <span class="actions">
+        <a href="/user/{{ person.username }}/reports">Reports</a> ·
+        <a href="/user/{{ person.username }}/compare">Compare</a>
+      </span>
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+</section>
+{% endblock %}

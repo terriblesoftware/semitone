@@ -17,7 +17,10 @@ use semitone_domain::{
 };
 use serde::Deserialize;
 
-use super::ranking::{self, RankRow, rank_rows, titled};
+use super::{
+    people::BookmarkButton,
+    ranking::{self, RankRow, rank_rows, titled},
+};
 use crate::{
     WebState,
     auth::Viewer,
@@ -47,6 +50,8 @@ struct ProfilePage {
     periods: Vec<Choice>,
     metrics: Vec<Choice>,
     loved: Vec<LovedRow>,
+    /// The bookmark toggle, for a signed-in viewer on someone else's profile.
+    bookmark: Option<BookmarkButton>,
 }
 
 /// A loved recording or work.
@@ -278,6 +283,7 @@ async fn page(
         app.stats().now_playing(&user),
         app.loves().loved_by(&user),
     )?;
+    let bookmark = BookmarkButton::for_viewer(&app, viewer.as_ref(), &user).await?;
     let (periods, metrics) = choices(&format!("/user/{}", user.username), period, metric);
 
     let chrome = Chrome::for_viewer(viewer.as_ref());
@@ -288,6 +294,7 @@ async fn page(
         profile: ProfileView::new(&user),
         now_playing: NowPlayingPanel::new(&user, now),
         loved: loved.into_iter().map(LovedRow::new).collect(),
+        bookmark,
         periods,
         metrics,
     })

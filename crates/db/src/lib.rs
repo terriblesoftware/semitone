@@ -12,6 +12,7 @@ mod enums;
 mod error;
 
 pub mod api_tokens;
+pub mod bookmarks;
 pub mod browse;
 pub mod catalog;
 pub mod edits;

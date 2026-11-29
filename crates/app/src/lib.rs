@@ -24,6 +24,7 @@ mod jellyfin;
 mod jobs;
 mod listening;
 mod loves;
+mod people;
 mod spotify;
 mod stats;
 mod submissions;
@@ -41,6 +42,7 @@ pub use jellyfin::{
     AddJellyfinServerError, JellyfinPoller, JellyfinServerSummary, LinkJellyfinError,
 };
 pub use loves::LoveError;
+pub use people::{Comparison, PeopleError};
 pub use semitone_db::api_tokens::ApiTokenSummary;
 pub use semitone_db::imports::ImportSummary;
 pub use semitone_db::jellyfin::JellyfinLink;
@@ -174,6 +176,12 @@ impl App {
         LoveService { app: self }
     }
 
+    /// Other listeners: bookmarks and compatibility.
+    #[must_use]
+    pub fn people(&self) -> PeopleService<'_> {
+        PeopleService { app: self }
+    }
+
     /// Background jobs (e.g. MusicBrainz enrichment).
     #[must_use]
     pub fn jobs(&self) -> JobService<'_> {
@@ -220,6 +228,8 @@ services!(
     JobService,
     /// See [`App::loves`].
     LoveService,
+    /// See [`App::people`].
+    PeopleService,
     /// See [`App::submissions`].
     SubmissionService,
     /// See [`App::spotify`].

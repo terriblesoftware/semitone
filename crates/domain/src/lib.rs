@@ -11,6 +11,7 @@ pub mod account;
 pub mod api_token;
 pub mod browse;
 pub mod catalog;
+pub mod compatibility;
 pub mod connection;
 pub mod credentials;
 pub mod edit;

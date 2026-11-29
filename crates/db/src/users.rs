@@ -17,17 +17,17 @@ use crate::{
     error::violated_constraint,
 };
 
-/// A user row exactly as stored. Never leaves this module.
-struct UserRecord {
-    id: i64,
-    username: String,
-    email: Option<String>,
-    display_name: Option<String>,
-    role: DbRole,
-    disabled_at: Option<OffsetDateTime>,
-    created_at: OffsetDateTime,
-    time_zone: String,
-    profile_visibility: DbProfileVisibility,
+/// A user row exactly as stored. Never leaves this crate.
+pub(crate) struct UserRecord {
+    pub(crate) id: i64,
+    pub(crate) username: String,
+    pub(crate) email: Option<String>,
+    pub(crate) display_name: Option<String>,
+    pub(crate) role: DbRole,
+    pub(crate) disabled_at: Option<OffsetDateTime>,
+    pub(crate) created_at: OffsetDateTime,
+    pub(crate) time_zone: String,
+    pub(crate) profile_visibility: DbProfileVisibility,
 }
 
 impl TryFrom<UserRecord> for User {

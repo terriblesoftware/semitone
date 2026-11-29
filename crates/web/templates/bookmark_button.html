@@ -1,0 +1,7 @@
+<form method="post" action="/user/{{ username }}/bookmark" class="inline"
+      hx-post="/user/{{ username }}/bookmark" hx-swap="outerHTML">
+  <input type="hidden" name="bookmarked" value="{% if bookmarked %}false{% else %}true{% endif %}">
+  <button type="submit" class="secondary" aria-pressed="{{ bookmarked }}">
+    {%- if bookmarked %}Bookmarked ✓{% else %}Bookmark{% endif -%}
+  </button>
+</form>

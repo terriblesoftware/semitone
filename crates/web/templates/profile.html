@@ -16,6 +16,10 @@
   </div>
   <nav class="report-steps">
     <a class="button secondary" href="/user/{{ profile.username }}/reports">Reports</a>
+    {%- if let Some(bookmark) = bookmark %}
+    <a class="button secondary" href="/user/{{ profile.username }}/compare">Compare with you</a>
+    {{ bookmark|safe }}
+    {%- endif %}
     {%- if is_own %}
     <a class="button secondary" href="/settings">Settings</a>
     {%- endif %}
