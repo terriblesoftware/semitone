@@ -1,0 +1,108 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Semitone listen submission API",
+    "version": "1",
+    "summary": "A ListenBrainz-compatible API for submitting listens to Semitone.",
+    "description": "Players and plugins that can scrobble to ListenBrainz can submit to Semitone instead: set their custom ListenBrainz server URL to this instance's address and use a personal token from Settings → Other players. Semitone measures listening time, so a listen is recorded only when its duration is known (`duration_ms` or `duration`); listens without one are accepted and ignored. Overlapping listens (the same time twice) are recorded once."
+  },
+  "components": {
+    "securitySchemes": {
+      "token": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Authorization",
+        "description": "`Token <your personal token>`, e.g. `Token smt_…`."
+      }
+    },
+    "schemas": {
+      "SubmitListens": {
+        "type": "object",
+        "required": ["listen_type"],
+        "properties": {
+          "listen_type": {
+            "type": "string",
+            "enum": ["single", "import", "playing_now"],
+            "description": "`single` submits exactly one listen; `import` up to 1000; `playing_now` is accepted and ignored."
+          },
+          "payload": { "type": "array", "maxItems": 1000, "items": { "$ref": "#/components/schemas/Listen" } }
+        }
+      },
+      "Listen": {
+        "type": "object",
+        "required": ["track_metadata"],
+        "properties": {
+          "listened_at": { "type": "integer", "description": "When the listen started, in UNIX seconds. Required for `single` and `import`." },
+          "track_metadata": { "$ref": "#/components/schemas/TrackMetadata" }
+        }
+      },
+      "TrackMetadata": {
+        "type": "object",
+        "required": ["artist_name", "track_name"],
+        "properties": {
+          "artist_name": { "type": "string" },
+          "track_name": { "type": "string" },
+          "release_name": { "type": "string" },
+          "additional_info": {
+            "type": "object",
+            "properties": {
+              "duration_ms": { "type": "integer", "description": "Track length in milliseconds." },
+              "duration": { "type": "integer", "description": "Track length in seconds (if `duration_ms` is absent)." },
+              "recording_mbid": { "type": "string", "format": "uuid" },
+              "isrc": { "type": "string" }
+            }
+          }
+        }
+      },
+      "Status": {
+        "type": "object",
+        "required": ["status"],
+        "properties": { "status": { "type": "string", "const": "ok" } }
+      },
+      "Validation": {
+        "type": "object",
+        "required": ["code", "message", "valid"],
+        "properties": {
+          "code": { "type": "integer", "const": 200 },
+          "message": { "type": "string" },
+          "valid": { "type": "boolean" },
+          "user_name": { "type": "string", "description": "Present when the token is valid." }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["code", "error"],
+        "properties": { "code": { "type": "integer" }, "error": { "type": "string" } }
+      }
+    }
+  },
+  "paths": {
+    "/1/submit-listens": {
+      "post": {
+        "operationId": "submitListens",
+        "summary": "Submit listens",
+        "security": [{ "token": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SubmitListens" } } }
+        },
+        "responses": {
+          "200": { "description": "Accepted.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Status" } } } },
+          "400": { "description": "Malformed request.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "401": { "description": "Missing or invalid token.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/1/validate-token": {
+      "get": {
+        "operationId": "validateToken",
+        "summary": "Check a token",
+        "description": "The token may be given as the `token` query parameter or in the Authorization header.",
+        "parameters": [{ "name": "token", "in": "query", "required": false, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Whether the token is valid.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Validation" } } } }
+        }
+      }
+    }
+  }
+}

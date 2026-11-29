@@ -1362,6 +1362,15 @@ mod listenbrainz_api {
     }
 
     #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn the_api_is_described_by_openapi(pool: PgPool) {
+        let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+        let response = browser.get("/1/openapi.json").await;
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+        let document: serde_json::Value = serde_json::from_str(&body(response).await).unwrap();
+        assert!(document["paths"]["/1/submit-listens"]["post"].is_object());
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
     async fn requests_without_a_valid_token_are_refused(pool: PgPool) {
         let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
         let body = json!({ "listen_type": "playing_now", "payload": [] });

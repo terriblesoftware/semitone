@@ -28,8 +28,24 @@ use crate::WebState;
 
 pub(crate) fn routes() -> Router<WebState> {
     Router::new()
-        .route("/1/submit-listens", post(submit_listens))
-        .route("/1/validate-token", get(validate_token))
+        .route(SUBMIT_LISTENS, post(submit_listens))
+        .route(VALIDATE_TOKEN, get(validate_token))
+        .route(OPENAPI, get(openapi))
+}
+
+const SUBMIT_LISTENS: &str = "/1/submit-listens";
+const VALIDATE_TOKEN: &str = "/1/validate-token";
+/// Where the API's `OpenAPI` document is served.
+const OPENAPI: &str = "/1/openapi.json";
+
+/// The API's `OpenAPI` 3.1 description, checked against the routes in tests.
+const OPENAPI_DOCUMENT: &str = include_str!("openapi.json");
+
+async fn openapi() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "application/json")],
+        OPENAPI_DOCUMENT,
+    )
 }
 
 /// ListenBrainz's limit on listens per request.
@@ -215,4 +231,38 @@ async fn validate_token(
         .into_response(),
         None => Json(json!({ "code": 200, "message": "Token invalid.", "valid": false })).into_response(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_openapi_document_describes_exactly_the_served_endpoints() {
+        let document: serde_json::Value =
+            serde_json::from_str(OPENAPI_DOCUMENT).expect("valid JSON");
+        assert_eq!(document["openapi"], "3.1.0");
+        let paths = document["paths"].as_object().expect("paths");
+        let mut described: Vec<(String, String)> = paths
+            .iter()
+            .flat_map(|(path, ops)| {
+                ops.as_object()
+                    .into_iter()
+                    .flatten()
+                    .map(move |(method, _)| (path.clone(), method.clone()))
+            })
+            .collect();
+        described.sort();
+        assert_eq!(
+            described,
+            [
+                (SUBMIT_LISTENS.to_owned(), "post".to_owned()),
+                (VALIDATE_TOKEN.to_owned(), "get".to_owned())
+            ]
+        );
+        assert_eq!(
+            document["components"]["schemas"]["SubmitListens"]["properties"]["payload"]["maxItems"],
+            serde_json::json!(MAX_LISTENS)
+        );
+    }
 }
