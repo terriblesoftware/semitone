@@ -1,0 +1,72 @@
+{% extends "layout.html" %}
+{% block title %}Browse{% endblock %}
+
+{% block content %}
+<h1>Browse</h1>
+<p class="muted">Explore the catalog your way: choose filters and an order, then show.</p>
+
+<nav class="segmented" aria-label="What to browse">
+  {%- for choice in kinds %}
+  <a href="{{ choice.href }}"{% if choice.selected %} aria-current="page"{% endif %}>{{ choice.label }}</a>
+  {%- endfor %}
+</nav>
+
+<div class="browse">
+  <form method="get" action="/browse" class="card browse-filters">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    {%- if let Some((name, clear)) = composer %}
+    <p>Composed by <strong>{{ name }}</strong> · <a href="{{ clear }}">any composer</a></p>
+    {%- endif %}
+    {%- if groups.is_empty() %}
+    <p class="muted">No tags to filter by yet. Tag works and artists on their pages.</p>
+    {%- endif %}
+    {%- for group in groups %}
+    <fieldset class="choices">
+      <legend>{{ group.label }}</legend>
+      {%- for facet in group.facets %}
+      <label class="choice"><input type="checkbox" name="tag" value="{{ facet.name }}"{% if facet.checked %} checked{% endif %}> {{ facet.name }} <span class="muted">{{ facet.count }}</span></label>
+      {%- endfor %}
+    </fieldset>
+    {%- endfor %}
+    {%- if signed_in %}
+    <fieldset class="choices">
+      <legend>Your listening</legend>
+      {%- for (value, label, checked) in heard %}
+      <label class="choice"><input type="radio" name="heard" value="{{ value }}"{% if checked %} checked{% endif %}> {{ label }}</label>
+      {%- endfor %}
+    </fieldset>
+    {%- endif %}
+    <label>Order by
+      <select name="sort">
+        {%- for (value, label, selected) in sorts %}<option value="{{ value }}"{% if selected %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit">Show</button>
+  </form>
+
+  <section class="card browse-results">
+    {%- if rows.is_empty() %}
+    <p class="muted">Nothing matches these choices.</p>
+    {%- else %}
+    <ul class="history">
+      {%- for row in rows %}
+      <li>
+        <div><a class="rank-title" href="{{ row.href }}">{{ row.title }}</a>
+          {%- if !row.credits.is_empty() %}<span class="muted">{{ row.credits }}</span>{% endif %}</div>
+        <span class="tabular history-figures">
+          <span title="Everyone: {{ row.everyone.exact() }}">{{ row.everyone }}</span>
+          {%- if signed_in %}
+          <span class="muted">{% if row.mine.as_millis() > 0 %}you: {{ row.mine }}{% else %}not yet heard{% endif %}</span>
+          {%- endif %}
+        </span>
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- endif %}
+    <nav class="report-steps" aria-label="Pages">
+      {%- if let Some(previous) = previous %}<a class="button secondary" href="{{ previous }}" rel="prev">← Previous</a>{% endif %}
+      {%- if let Some(next) = next %}<a class="button secondary" href="{{ next }}" rel="next">Next →</a>{% endif %}
+    </nav>
+  </section>
+</div>
+{% endblock %}

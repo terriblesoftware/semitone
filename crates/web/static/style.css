@@ -313,3 +313,8 @@ button.vote { padding: 0 0.35rem; min-height: 0; font-size: 0.75rem; line-height
               color: var(--muted); border: 1px solid transparent; border-radius: 999px; }
 button.vote:hover { color: var(--text); border-color: var(--border); }
 button.vote[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+
+.browse { display: grid; grid-template-columns: minmax(14rem, 18rem) 1fr; gap: 1rem; align-items: start; }
+.browse-filters { display: grid; gap: 1rem; }
+@media (max-width: 760px) { .browse { grid-template-columns: 1fr; } }
+.choice input { width: auto; margin: 0; flex: none; }

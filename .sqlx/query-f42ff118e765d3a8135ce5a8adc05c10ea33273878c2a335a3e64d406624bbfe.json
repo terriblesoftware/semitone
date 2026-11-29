@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT w.id, w.title::text AS \"title!\",\n                   array(SELECT p.name::text FROM work_credits c JOIN persons p ON p.id = c.person_id\n                         WHERE c.work_id = w.id AND c.role = 'composer' ORDER BY c.ordinal, p.id) AS \"credits!\",\n                   coalesce(wt.played, 0)::bigint AS \"everyone!\",\n                   coalesce(mine.played, 0)::bigint AS \"mine!\"\n            FROM works w\n            LEFT JOIN work_totals wt ON wt.work_id = w.id\n            LEFT JOIN LATERAL (\n                SELECT sum(l.played) AS played\n                FROM work_ancestors a\n                JOIN recordings r ON r.work_id = a.work_id\n                JOIN source_tracks st ON st.recording_id = r.id\n                JOIN listens l ON l.source_track_id = st.id\n                WHERE a.ancestor_id = w.id AND l.user_id = $1\n            ) mine ON $1::bigint IS NOT NULL\n            WHERE w.merged_into IS NULL AND w.parent_id IS NULL\n              AND ($2::bigint IS NULL OR EXISTS (\n                  SELECT 1 FROM work_credits c WHERE c.work_id = w.id AND c.person_id = $2 AND c.role = 'composer'))\n              AND cardinality($3::text[]) = (\n                  SELECT count(*) FROM tag_scores s JOIN tags t ON t.id = s.tag_id\n                  WHERE s.work_id = w.id AND s.score > 0 AND t.name = ANY($3))\n              AND ($4::bool IS NULL OR (coalesce(mine.played, 0) > 0) = $4)\n            ORDER BY CASE WHEN $5 = 'title' THEN lower(w.title) END,\n                     CASE WHEN $5 = 'everyone' THEN coalesce(wt.played, 0) END DESC,\n                     CASE WHEN $5 = 'mine' THEN coalesce(mine.played, 0) END DESC,\n                     lower(w.title), w.id\n            LIMIT $6 OFFSET $7\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "works",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "credits!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "everyone!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "mine!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "TextArray",
+        "Bool",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "f42ff118e765d3a8135ce5a8adc05c10ea33273878c2a335a3e64d406624bbfe"
+}

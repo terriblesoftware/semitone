@@ -4,7 +4,20 @@
 {% block content %}
 <p class="eyebrow">Artist{% if person.locked %} · <span class="badge">Locked</span>{% endif %}</p>
 <h1>{{ person.name }}</h1>
+<p><a href="/browse?kind=works&amp;composer={{ person.id }}">Browse works they composed</a></p>
 {% call catalog::totals_stats(person.totals) %}{% endcall %}
+
+{%- if !listeners.is_empty() %}
+<section class="card">
+  <h2>Who listens</h2>
+  <ul class="history">
+    {%- for listener in listeners %}
+    <li><a href="/user/{{ listener.username }}">{{ listener.name }}</a>
+      <span class="tabular" title="{{ listener.time.exact() }}">{{ listener.time }}</span></li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
 
 {{ tags|safe }}
 

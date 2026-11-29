@@ -15,6 +15,7 @@ pub mod compatibility;
 pub mod connection;
 pub mod credentials;
 pub mod edit;
+pub mod explore;
 pub mod invite;
 pub mod listening;
 pub mod love;

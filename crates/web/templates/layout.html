@@ -18,6 +18,7 @@
         <input type="search" name="q" placeholder="Search artists, works, recordings" aria-label="Search" minlength="2">
       </form>
       <div class="nav-links">
+        <a href="/browse">Browse</a>
         <a href="/charts">Charts</a>
         {%- if let Some(viewer) = chrome.viewer %}
         <a href="/user/{{ viewer.username }}">{{ viewer.username }}</a>

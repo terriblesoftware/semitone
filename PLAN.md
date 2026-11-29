@@ -551,17 +551,30 @@ few minutes.
   - Grouping one performance's movement recordings for comparison. This needs recording
     groups.
 
-**Milestone 5: Social & polish**
+**Milestone 5: Social & polish**: done 2026-11-29 (except the polish items below)
 - **Nothing is pushed to the user.** No activity feed, notifications, unread counts, infinite
   scroll or recommendation stream. Discovery is something the user starts.
-- Browse: user-driven exploration by composer, performer, work, form or genre, instrument
-  and era. Filters and sort order are the user's, and their own listening is shown alongside
-  ("heard" or "not yet").
-- "Who listens to this" on catalog pages, showing public profiles only.
-- Follow as bookmarks (quick access to profiles and reports), compatibility on request, loves,
-  tags with voting
-- Privacy controls
-- Finamp offline history import, OIDC login, Prometheus metrics, OpenAPI docs
+- Privacy: profiles are public, members-only or private, under one domain rule
+  (`User::profile_visible_to`). Private listening is also left out of charts, catalog totals
+  and "who listens", through one SQL definition (`sharing_users`).
+- Loves for recordings (a performance) and works (a piece).
+- Bookmarks instead of following: a private list with no stream, where nobody is told.
+- Compatibility on request: cosine similarity of listening time per artist, plus the artists
+  and works two people share.
+- Tags on works, people and recordings:
+  - each tag has a kind: form/genre, instrument, era/style or other
+  - users vote up or down, and a tag applies while its score is positive
+  - votes follow catalog merges
+- Browse (`/browse`): works or artists, filtered by tags (AND), composer, and heard or not yet
+  heard. Sorted by title, everyone's listening or yours. The URL holds the whole state.
+- "Who listens" on work and artist pages, limited to profiles the viewer may see.
+- *Remaining polish*:
+  - Finamp offline-history import. This needs research into what Finamp or Jellyfin record
+    offline.
+  - OIDC login.
+  - Prometheus metrics.
+  - OpenAPI docs.
+  - Pre-computed totals for browsing large catalogs.
 
 ---
 

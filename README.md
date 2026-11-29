@@ -4,7 +4,7 @@ A self-hosted music scrobbler, in the spirit of Last.fm, that tracks **how long 
 listen** (to the millisecond) as well as classic scrobbles. It understands music the way it is
 written: composers, works and their movements, and the many recordings of each.
 
-> **Status:** Milestones 0–4 are complete:
+> **Status:** Milestones 0–5 are complete:
 > - accounts, invites and administration
 > - **Spotify tracking**: exact listening time and scrobbles, now playing, and top artists,
 >   works and recordings
@@ -21,6 +21,11 @@ written: composers, works and their movements, and the many recordings of each.
 >     streaks and discoveries
 >   - instance-wide charts
 >   - comparing a work's recordings
+> - **people and discovery, without feeds**:
+>   - public, members-only or private profiles
+>   - loves and voted tags
+>   - private bookmarks and compatibility on request
+>   - browsing by tag, composer and "heard or not yet"
 >
 > See [`PLAN.md`](PLAN.md) for the design and roadmap.
 

@@ -17,6 +17,7 @@ mod crypto;
 mod enrich;
 mod entropy;
 mod error;
+mod explore;
 mod hasher;
 mod identity;
 mod ingest;
@@ -45,6 +46,7 @@ pub use jellyfin::{
 pub use loves::LoveError;
 pub use people::{Comparison, PeopleError};
 pub use semitone_db::api_tokens::ApiTokenSummary;
+pub use semitone_db::explore::ListenedTo;
 pub use semitone_db::imports::ImportSummary;
 pub use semitone_db::jellyfin::JellyfinLink;
 pub use semitone_musicbrainz::Contact as MusicBrainzContact;
@@ -190,6 +192,12 @@ impl App {
         TagService { app: self }
     }
 
+    /// Browsing the catalog and who listens to what.
+    #[must_use]
+    pub fn explore(&self) -> ExploreService<'_> {
+        ExploreService { app: self }
+    }
+
     /// Background jobs (e.g. MusicBrainz enrichment).
     #[must_use]
     pub fn jobs(&self) -> JobService<'_> {
@@ -230,6 +238,8 @@ services!(
     AdminService,
     /// See [`App::catalog`].
     CatalogService,
+    /// See [`App::explore`].
+    ExploreService,
     /// See [`App::jellyfin`].
     JellyfinService,
     /// See [`App::jobs`].

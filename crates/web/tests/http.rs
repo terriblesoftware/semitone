@@ -877,6 +877,42 @@ mod catalog_pages {
     }
 
     #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn browsing_by_tag(pool: PgPool) {
+        let sonata = work(&pool, "Moonlight Sonata").await;
+        work(&pool, "Winterreise").await;
+        let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+        let page = body(browser.get("/browse").await).await;
+        assert!(page.contains("Moonlight Sonata") && page.contains("Winterreise"));
+        assert!(
+            !page.contains(r#"name="heard""#),
+            "viewer filters need a viewer"
+        );
+        register(&mut browser, "listener", "").await;
+        browser
+            .post_form(
+                &format!("/tags/work/{sonata}"),
+                &[("name", "sonata"), ("kind", "form"), ("vote", "up")],
+            )
+            .await;
+
+        let page = body(browser.get("/browse?kind=works&tag=sonata").await).await;
+        assert!(
+            page.contains("Moonlight Sonata") && !page.contains("Winterreise"),
+            "{page}"
+        );
+        assert!(page.contains(r#"value="sonata" checked"#) && page.contains(r#"name="heard""#));
+        let artists = body(browser.get("/browse?kind=artists&tag=sonata").await).await;
+        assert!(artists.contains("Nothing matches these choices."));
+        assert_eq!(
+            browser
+                .get("/browse?kind=bogus&page=-3&tag=%3C")
+                .await
+                .status(),
+            StatusCode::OK
+        );
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
     async fn search_lists_matches(pool: PgPool) {
         let id = work(&pool, "Symphony No. 5 in C Minor").await;
         let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;

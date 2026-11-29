@@ -13,7 +13,7 @@ use axum::{
     response::Response,
     routing::get,
 };
-use semitone_app::App;
+use semitone_app::{App, ListenedTo};
 use semitone_domain::{
     EditId, PersonId, RecordingId, WorkId,
     account::{Permission, User},
@@ -23,6 +23,8 @@ use semitone_domain::{
     },
     catalog::{Headline, PerformanceRole, WorkRole},
     edit::{EditAuthor, EditRecord, EntityRef},
+    explore::Listener,
+    listening::ListeningTime,
     love::LoveTarget,
     stats::Totals,
     tag::Tagged,
@@ -183,6 +185,27 @@ struct PersonPage {
     person: PersonDetails,
     can: Abilities,
     tags: TagSection,
+    listeners: Vec<ListenerRow>,
+}
+
+/// Someone who listens to an entry, among the profiles the viewer may see.
+pub(super) struct ListenerRow {
+    username: String,
+    name: String,
+    time: ListeningTime,
+}
+
+impl ListenerRow {
+    fn rows(listeners: Vec<Listener>) -> Vec<Self> {
+        listeners
+            .into_iter()
+            .map(|l| Self {
+                username: l.user.username.to_string(),
+                name: l.user.public_name().to_owned(),
+                time: l.time,
+            })
+            .collect()
+    }
 }
 
 async fn person_page(
@@ -195,7 +218,12 @@ async fn person_page(
     let person = resolve(lookup, "artist")?;
     let can = Abilities::new(viewer.as_ref(), person.locked);
     let tags = TagSection::load(&app, Tagged::Person(person.id), viewer.as_ref()).await?;
+    let listeners = app
+        .explore()
+        .listeners(viewer.as_ref(), ListenedTo::Person(person.id))
+        .await?;
     render(&PersonPage {
+        listeners: ListenerRow::rows(listeners),
         tags,
         chrome,
         path: format!("/artist/{}", person.id),
@@ -225,6 +253,7 @@ struct WorkPage {
     personal: bool,
     love: Option<LoveButton>,
     tags: TagSection,
+    listeners: Vec<ListenerRow>,
 }
 
 /// One recording of a work, compared with the others.
@@ -280,7 +309,12 @@ async fn work_page(
     let performances = performances(std::mem::take(&mut work.recordings), &mine);
     let love = LoveButton::for_viewer(&app, viewer.as_ref(), LoveTarget::Work(work.id)).await?;
     let tags = TagSection::load(&app, Tagged::Work(work.id), viewer.as_ref()).await?;
+    let listeners = app
+        .explore()
+        .listeners(viewer.as_ref(), ListenedTo::Work(work.id))
+        .await?;
     render(&WorkPage {
+        listeners: ListenerRow::rows(listeners),
         tags,
         love,
         performances,

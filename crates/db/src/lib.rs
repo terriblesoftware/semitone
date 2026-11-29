@@ -16,6 +16,7 @@ pub mod bookmarks;
 pub mod browse;
 pub mod catalog;
 pub mod edits;
+pub mod explore;
 pub mod imports;
 pub mod invites;
 pub mod jellyfin;
