@@ -38,6 +38,7 @@ axum = { version = "0.8", features = ["multipart"] }
 figment = { version = "0.10", features = ["toml", "env"] }
 futures-util = "0.3"
 getrandom = "0.4"
+jiff = { version = "1", default-features = false, features = ["std", "tzdb-bundle-always"] }
 phc = "0.6"
 reqwest = { version = "0.13", features = ["json", "form", "query"] }
 serde = { version = "1", features = ["derive"] }

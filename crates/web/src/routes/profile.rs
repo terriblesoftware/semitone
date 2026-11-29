@@ -12,6 +12,7 @@ use semitone_domain::{
     account::{Permission, Role, User, Username},
     listening::{ListeningTime, ScrobbleCount},
     stats::{Metric, NowPlaying, Period, Ranked, RecentListen, TitledEntry, Totals},
+    time_zone::TimeZoneName,
 };
 use serde::Deserialize;
 
@@ -193,7 +194,7 @@ fn titled<Id: std::fmt::Display>(
 }
 
 impl ListeningView {
-    fn new(profile: ListeningProfile) -> Self {
+    fn new(profile: ListeningProfile, zone: &TimeZoneName) -> Self {
         let metric = profile.metric;
         Self {
             period: profile.period.label(),
@@ -205,18 +206,22 @@ impl ListeningView {
             }),
             works: rank_rows(profile.top_works, metric, titled("work")),
             recordings: rank_rows(profile.top_recordings, metric, titled("recording")),
-            recent: profile.recent.into_iter().map(RecentRow::new).collect(),
+            recent: profile
+                .recent
+                .into_iter()
+                .map(|listen| RecentRow::new(listen, zone))
+                .collect(),
         }
     }
 }
 
 impl RecentRow {
-    fn new(listen: RecentListen) -> Self {
+    fn new(listen: RecentListen, zone: &TimeZoneName) -> Self {
         Self {
             title: listen.title,
             artists: listen.artists.join(", "),
             release: listen.release,
-            when: format::date_time(listen.started_at),
+            when: format::date_time(listen.started_at, zone),
             played: listen.played,
             scrobbled: listen.scrobbled,
         }
@@ -304,12 +309,13 @@ async fn page(
     )?;
     let (periods, metrics) = choices(user.username.as_str(), period, metric);
 
+    let chrome = Chrome::for_viewer(viewer.as_ref());
     render(&ProfilePage {
-        chrome: Chrome::for_viewer(viewer.as_ref()),
+        listening: ListeningView::new(listening, &chrome.time_zone),
+        chrome,
         is_own: viewer.as_ref().is_some_and(|v| v.id == user.id),
         profile: ProfileView::new(&user),
         now_playing: NowPlayingPanel::new(&user, now),
-        listening: ListeningView::new(listening),
         periods,
         metrics,
     })

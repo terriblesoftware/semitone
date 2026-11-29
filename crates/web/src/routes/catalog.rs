@@ -18,6 +18,7 @@ use semitone_domain::{
     browse::{Lookup, PersonDetails, RecordingDetails, SearchQuery, SearchResults, WorkDetails},
     catalog::{Headline, PerformanceRole, WorkRole},
     edit::{EditAuthor, EditRecord, EntityRef},
+    time_zone::TimeZoneName,
 };
 use serde::Deserialize;
 
@@ -86,7 +87,7 @@ pub(super) struct EditView {
 }
 
 impl EditView {
-    pub(super) fn new(record: EditRecord, viewer_can_edit: bool) -> Self {
+    pub(super) fn new(record: EditRecord, viewer_can_edit: bool, zone: &TimeZoneName) -> Self {
         let (author, author_label) = match record.author {
             EditAuthor::User { username, .. } => (Some(username.to_string()), username.to_string()),
             EditAuthor::DeletedUser => (None, "deleted user".to_owned()),
@@ -103,7 +104,7 @@ impl EditView {
                 .collect(),
             author,
             author_label,
-            when: format::date_time(record.created_at),
+            when: format::date_time(record.created_at, zone),
             reason: record.reason,
             reverts: record.reverts.map(EditId::get),
             reverted_by: record.reverted_by.map(EditId::get),
@@ -294,14 +295,15 @@ async fn history_page(
         .as_ref()
         .is_some_and(|v| v.can(Permission::EditCatalog));
     let edits = app.catalog().history(entity).await?;
+    let edits = edits
+        .into_iter()
+        .map(|e| EditView::new(e, can_edit, &chrome.time_zone))
+        .collect();
     render(&HistoryPage {
+        edits,
         chrome,
         title: format!("History of {kind} #{id}"),
         back: entity_path(entity).unwrap_or_else(|| "/".to_owned()),
-        edits: edits
-            .into_iter()
-            .map(|e| EditView::new(e, can_edit))
-            .collect(),
     })
 }
 

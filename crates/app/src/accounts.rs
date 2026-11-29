@@ -170,4 +170,13 @@ impl AccountService<'_> {
     ) -> Result<Option<User>, InternalError> {
         Ok(users::update_display_name(self.app.db.pool(), user.id, display_name.as_ref()).await?)
     }
+
+    /// Sets the user's time zone. Returns `false` if the account is gone.
+    pub async fn update_time_zone(
+        self,
+        user: &User,
+        time_zone: &semitone_domain::time_zone::TimeZoneName,
+    ) -> Result<bool, InternalError> {
+        Ok(users::update_time_zone(self.app.db.pool(), user.id, time_zone).await?)
+    }
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, username, email, display_name, role AS \"role: DbRole\",\n               disabled_at, created_at\n        FROM users ORDER BY created_at, id\n        ",
+  "query": "\n        UPDATE users SET display_name = $2 WHERE id = $1\n        RETURNING id, username, email, display_name, role AS \"role: DbRole\",\n                  disabled_at, created_at, time_zone\n        ",
   "describe": {
     "columns": [
       {
@@ -90,10 +90,31 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "time_zone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "time_zone"
+          }
+        }
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Int8",
+        {
+          "Custom": {
+            "name": "display_name",
+            "kind": {
+              "Domain": "Text"
+            }
+          }
+        }
+      ]
     },
     "nullable": [
       false,
@@ -102,8 +123,9 @@
       true,
       false,
       true,
+      false,
       false
     ]
   },
-  "hash": "fb37f176c0dac8cead4ee8ccb14f1929690698c575a51abf83d252a6fcbf6cce"
+  "hash": "ca048d6434818ae93134ccfd7ed3ac5f30ef25b7d6611d73d10e285bfc86c890"
 }

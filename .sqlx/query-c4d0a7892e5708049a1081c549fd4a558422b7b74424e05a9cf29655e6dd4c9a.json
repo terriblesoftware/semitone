@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        UPDATE users SET disabled_at = $2 WHERE id = $1\n        RETURNING id, username, email, display_name, role AS \"role: DbRole\",\n                  disabled_at, created_at\n        ",
+  "query": "\n        INSERT INTO users (username, email, password_hash, role)\n        VALUES ($1, $2, $3, $4)\n        RETURNING id, username, email, display_name, role AS \"role: DbRole\",\n                  disabled_at, created_at, time_zone\n        ",
   "describe": {
     "columns": [
       {
@@ -90,12 +90,57 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "time_zone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "time_zone"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Int8",
-        "Timestamptz"
+        {
+          "Custom": {
+            "name": "username",
+            "kind": {
+              "Domain": "Text"
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "email_address",
+            "kind": {
+              "Domain": "Text"
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "password_hash",
+            "kind": {
+              "Domain": "Text"
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "user_role",
+            "kind": {
+              "Enum": [
+                "user",
+                "editor",
+                "admin"
+              ]
+            }
+          }
+        }
       ]
     },
     "nullable": [
@@ -105,8 +150,9 @@
       true,
       false,
       true,
+      false,
       false
     ]
   },
-  "hash": "832537f8cde9940d50202a12f50fe6844658b5ce8521d22f1c74d950b1ba6914"
+  "hash": "c4d0a7892e5708049a1081c549fd4a558422b7b74424e05a9cf29655e6dd4c9a"
 }

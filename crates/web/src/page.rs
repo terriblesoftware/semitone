@@ -7,7 +7,10 @@ use axum::{
     http::{StatusCode, request::Parts},
     response::{Html, IntoResponse, Response},
 };
-use semitone_domain::account::{Permission, User};
+use semitone_domain::{
+    account::{Permission, User},
+    time_zone::TimeZoneName,
+};
 
 use tower_sessions::Session;
 
@@ -19,6 +22,8 @@ pub(crate) struct Chrome {
     pub(crate) viewer: Option<NavViewer>,
     /// A one-shot message left by the previous request (post/redirect/get).
     pub(crate) flash: Option<Flash>,
+    /// Times are shown on the viewer's wall clock (UTC when signed out).
+    pub(crate) time_zone: TimeZoneName,
     /// Appended to asset URLs so browsers refetch them after an upgrade.
     pub(crate) asset_version: &'static str,
 }
@@ -38,6 +43,7 @@ impl Chrome {
                 is_admin: user.can(Permission::ManageUsers),
             }),
             flash: None,
+            time_zone: viewer.map_or_else(TimeZoneName::utc, |user| user.time_zone.clone()),
             asset_version: env!("CARGO_PKG_VERSION"),
         }
     }

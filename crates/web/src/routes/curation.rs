@@ -129,13 +129,11 @@ async fn recent_page(
         .as_ref()
         .is_some_and(|v| v.can(Permission::EditCatalog));
     let edits = app.catalog().recent_edits().await?;
-    render(&RecentPage {
-        chrome,
-        edits: edits
-            .into_iter()
-            .map(|e| EditView::new(e, can_edit))
-            .collect(),
-    })
+    let edits = edits
+        .into_iter()
+        .map(|e| EditView::new(e, can_edit, &chrome.time_zone))
+        .collect();
+    render(&RecentPage { chrome, edits })
 }
 
 // ---------------------------------------------------------------------------

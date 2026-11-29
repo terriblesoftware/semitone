@@ -5,6 +5,7 @@ use semitone_domain::{
     account::{AccountStatus, DisplayName, EmailAddress, Role, User, Username},
     credentials::PasswordHash,
     registration::Community,
+    time_zone::TimeZoneName,
 };
 use sqlx::PgExecutor;
 use thiserror::Error;
@@ -21,6 +22,7 @@ struct UserRecord {
     role: DbRole,
     disabled_at: Option<OffsetDateTime>,
     created_at: OffsetDateTime,
+    time_zone: String,
 }
 
 impl TryFrom<UserRecord> for User {
@@ -49,6 +51,8 @@ impl TryFrom<UserRecord> for User {
                     since,
                 }),
             created_at: r.created_at,
+            time_zone: TimeZoneName::parse(&r.time_zone)
+                .map_err(DbError::corrupt("user.time_zone"))?,
         })
     }
 }
@@ -86,7 +90,7 @@ pub async fn insert(
         INSERT INTO users (username, email, password_hash, role)
         VALUES ($1, $2, $3, $4)
         RETURNING id, username, email, display_name, role AS "role: DbRole",
-                  disabled_at, created_at
+                  disabled_at, created_at, time_zone
         "#,
         new.username.as_str(),
         new.email.map(EmailAddress::as_str),
@@ -111,7 +115,7 @@ pub async fn find(executor: impl PgExecutor<'_>, id: UserId) -> Result<Option<Us
         UserRecord,
         r#"
         SELECT id, username, email, display_name, role AS "role: DbRole",
-               disabled_at, created_at
+               disabled_at, created_at, time_zone
         FROM users WHERE id = $1
         "#,
         id.get(),
@@ -131,7 +135,7 @@ pub async fn find_by_username(
         UserRecord,
         r#"
         SELECT id, username, email, display_name, role AS "role: DbRole",
-               disabled_at, created_at
+               disabled_at, created_at, time_zone
         FROM users WHERE lower(username) = $1
         "#,
         username.canonical(),
@@ -150,7 +154,7 @@ pub async fn find_credentials(
     let Some(row) = sqlx::query!(
         r#"
         SELECT id, username, email, display_name, role AS "role: DbRole",
-               disabled_at, created_at, password_hash
+               disabled_at, created_at, time_zone, password_hash
         FROM users WHERE lower(username) = $1
         "#,
         username.canonical(),
@@ -169,6 +173,7 @@ pub async fn find_credentials(
         role: row.role,
         disabled_at: row.disabled_at,
         created_at: row.created_at,
+        time_zone: row.time_zone,
     })?;
     Ok(Some((user, decode_hash(row.password_hash)?)))
 }
@@ -190,7 +195,7 @@ pub async fn list(executor: impl PgExecutor<'_>) -> Result<Vec<User>, DbError> {
         UserRecord,
         r#"
         SELECT id, username, email, display_name, role AS "role: DbRole",
-               disabled_at, created_at
+               disabled_at, created_at, time_zone
         FROM users ORDER BY created_at, id
         "#,
     )
@@ -234,7 +239,7 @@ pub async fn update_role(
         r#"
         UPDATE users SET role = $2 WHERE id = $1
         RETURNING id, username, email, display_name, role AS "role: DbRole",
-                  disabled_at, created_at
+                  disabled_at, created_at, time_zone
         "#,
         id.get(),
         DbRole::from(role) as DbRole,
@@ -259,7 +264,7 @@ pub async fn update_status(
         r#"
         UPDATE users SET disabled_at = $2 WHERE id = $1
         RETURNING id, username, email, display_name, role AS "role: DbRole",
-                  disabled_at, created_at
+                  disabled_at, created_at, time_zone
         "#,
         id.get(),
         disabled_at,
@@ -280,7 +285,7 @@ pub async fn update_display_name(
         r#"
         UPDATE users SET display_name = $2 WHERE id = $1
         RETURNING id, username, email, display_name, role AS "role: DbRole",
-                  disabled_at, created_at
+                  disabled_at, created_at, time_zone
         "#,
         id.get(),
         display_name.map(DisplayName::as_str),
@@ -301,6 +306,21 @@ pub async fn update_password_hash(
         "UPDATE users SET password_hash = $2 WHERE id = $1",
         id.get(),
         hash.as_phc(),
+    )
+    .execute(executor)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
+pub async fn update_time_zone(
+    executor: impl PgExecutor<'_>,
+    id: UserId,
+    time_zone: &TimeZoneName,
+) -> Result<bool, DbError> {
+    let result = sqlx::query!(
+        "UPDATE users SET time_zone = $2 WHERE id = $1",
+        id.get(),
+        time_zone.as_str()
     )
     .execute(executor)
     .await?;

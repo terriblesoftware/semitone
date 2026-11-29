@@ -329,6 +329,34 @@ async fn settings_explain_when_spotify_is_unavailable(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn time_zones_are_validated_and_saved(pool: PgPool) {
+    let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+    register(&mut browser, "listener", "").await;
+    let page = body(browser.get("/settings").await).await;
+    assert!(page.contains(r#"name="time_zone" value="UTC""#));
+    assert!(page.contains(r#"<option value="Europe/Stockholm">"#));
+
+    let rejected = browser
+        .post_form(
+            "/settings/profile",
+            &[("display_name", ""), ("time_zone", "Mars/Olympus_Mons")],
+        )
+        .await;
+    assert_eq!(rejected.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(body(rejected).await.contains("Not a known time zone"));
+
+    let saved = browser
+        .post_form(
+            "/settings/profile",
+            &[("display_name", ""), ("time_zone", "Europe/Stockholm")],
+        )
+        .await;
+    assert_eq!(saved.status(), StatusCode::SEE_OTHER);
+    let page = body(browser.get("/settings").await).await;
+    assert!(page.contains(r#"name="time_zone" value="Europe/Stockholm""#));
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
 async fn spotify_authorization_is_bound_to_the_session_and_single_use(pool: PgPool) {
     let mut browser =
         Browser::with_spotify(pool, RegistrationPolicy::Open, Some(offline_spotify())).await;

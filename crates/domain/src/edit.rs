@@ -740,6 +740,7 @@ mod tests {
             role: Role::User,
             status: AccountStatus::Active,
             created_at: now - Duration::days(1),
+            time_zone: crate::time_zone::TimeZoneName::utc(),
         };
         let quota = EditQuota::DEFAULT;
         assert!(quota.allows(&user, 29, now));

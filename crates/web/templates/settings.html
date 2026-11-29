@@ -132,6 +132,16 @@
       <span class="field-error">{{ message }}</span>
       {%- endif %}
     </label>
+    <label>Time zone
+      <input name="time_zone" value="{{ time_zone }}" list="time-zones" autocomplete="off" required>
+      <span class="hint">Your days, weeks and listening clock follow this zone, e.g. Europe/Stockholm.</span>
+      {%- if let Some(message) = profile_errors.get("time_zone") %}
+      <span class="field-error">{{ message }}</span>
+      {%- endif %}
+    </label>
+    <datalist id="time-zones">
+      {%- for zone in time_zones %}<option value="{{ zone }}">{% endfor %}
+    </datalist>
     <button type="submit">Save profile</button>
   </form>
 </section>

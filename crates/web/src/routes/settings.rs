@@ -19,6 +19,7 @@ use semitone_domain::{
     connection::ConnectionStatus,
     credentials::{NewPassword, PasswordAttempt},
     listening::ImportStatus,
+    time_zone::TimeZoneName,
 };
 use serde::Deserialize;
 use tower_sessions::Session;
@@ -57,6 +58,9 @@ struct SettingsPage {
     chrome: Chrome,
     username: String,
     display_name: String,
+    time_zone: String,
+    /// Suggestions for the time zone field.
+    time_zones: Vec<String>,
     profile_errors: FieldErrors,
     password_errors: FieldErrors,
     spotify: SpotifySection,
@@ -93,10 +97,10 @@ struct ImportView {
     skipped: u32,
 }
 
-impl From<ImportSummary> for ImportView {
-    fn from(import: ImportSummary) -> Self {
+impl ImportView {
+    fn new(import: &ImportSummary, zone: &TimeZoneName) -> Self {
         Self {
-            started: format::date_time(import.created_at),
+            started: format::date_time(import.created_at, zone),
             running: import.status == ImportStatus::Running,
             entries: import.entries,
             imported: import.imported,
@@ -140,6 +144,7 @@ impl SpotifySection {
 
 impl SettingsPage {
     async fn load(app: &App, chrome: Chrome, user: &User) -> Result<Self, WebError> {
+        let zone = chrome.time_zone.clone();
         Ok(Self {
             chrome,
             username: user.username.to_string(),
@@ -148,6 +153,8 @@ impl SettingsPage {
                 .as_ref()
                 .map(ToString::to_string)
                 .unwrap_or_default(),
+            time_zone: user.time_zone.to_string(),
+            time_zones: TimeZoneName::all(),
             profile_errors: FieldErrors::default(),
             password_errors: FieldErrors::default(),
             spotify: SpotifySection::new(
@@ -173,7 +180,7 @@ impl SettingsPage {
                     id: t.id.get(),
                     name: t.name,
                     created: format::date(t.created_at),
-                    last_used: t.last_used_at.map(format::date_time),
+                    last_used: t.last_used_at.map(|at| format::date_time(at, &zone)),
                 })
                 .collect(),
             imports: app
@@ -181,7 +188,7 @@ impl SettingsPage {
                 .imports(user)
                 .await?
                 .into_iter()
-                .map(ImportView::from)
+                .map(|import| ImportView::new(&import, &zone))
                 .collect(),
         })
     }
@@ -198,6 +205,7 @@ async fn page(
 #[derive(Deserialize)]
 struct ProfileForm {
     display_name: String,
+    time_zone: String,
 }
 
 async fn update_profile(
@@ -213,18 +221,22 @@ async fn update_profile(
         optional(&form.display_name, DisplayName::parse),
     );
 
-    let Some((display_name,)) = errors.complete((display_name,)) else {
+    let time_zone = errors.check("time_zone", TimeZoneName::parse(&form.time_zone));
+
+    let Some((display_name, time_zone)) = errors.complete((display_name, time_zone)) else {
         let mut page = SettingsPage::load(&app, chrome, &user).await?;
         page.display_name = form.display_name;
+        page.time_zone = form.time_zone;
         page.profile_errors = errors;
         return render_with(StatusCode::UNPROCESSABLE_ENTITY, &page);
     };
 
-    if app
-        .accounts()
+    let accounts = app.accounts();
+    if accounts
         .update_display_name(&user, display_name)
         .await?
         .is_some()
+        && accounts.update_time_zone(&user, &time_zone).await?
     {
         Flash::notice("Profile saved.").set(&session).await?;
         Ok(Redirect::to("/settings").into_response())

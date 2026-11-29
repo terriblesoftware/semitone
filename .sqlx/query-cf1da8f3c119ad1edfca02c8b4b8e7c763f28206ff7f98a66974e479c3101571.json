@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, username, email, display_name, role AS \"role: DbRole\",\n               disabled_at, created_at\n        FROM users WHERE id = $1\n        ",
+  "query": "\n        SELECT id, username, email, display_name, role AS \"role: DbRole\",\n               disabled_at, created_at, time_zone\n        FROM users ORDER BY created_at, id\n        ",
   "describe": {
     "columns": [
       {
@@ -90,12 +90,21 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "time_zone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "time_zone"
+          }
+        }
       }
     ],
     "parameters": {
-      "Left": [
-        "Int8"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
@@ -104,8 +113,9 @@
       true,
       false,
       true,
+      false,
       false
     ]
   },
-  "hash": "5cac68f23e649bc530406bf99cc5172b498a6f0ebbff9c25eb35741a3a7afd96"
+  "hash": "cf1da8f3c119ad1edfca02c8b4b8e7c763f28206ff7f98a66974e479c3101571"
 }

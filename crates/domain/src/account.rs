@@ -274,6 +274,8 @@ pub struct User {
     pub role: Role,
     pub status: AccountStatus,
     pub created_at: OffsetDateTime,
+    /// What "today" and "this evening" mean for this user.
+    pub time_zone: crate::time_zone::TimeZoneName,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -424,6 +426,7 @@ mod tests {
             role: Role::Admin,
             status: AccountStatus::Active,
             created_at: OffsetDateTime::UNIX_EPOCH,
+            time_zone: crate::time_zone::TimeZoneName::utc(),
         };
         assert!(user.can(Permission::ManageUsers));
         user.status = AccountStatus::Disabled {

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        INSERT INTO users (username, email, password_hash, role)\n        VALUES ($1, $2, $3, $4)\n        RETURNING id, username, email, display_name, role AS \"role: DbRole\",\n                  disabled_at, created_at\n        ",
+  "query": "\n        SELECT id, username, email, display_name, role AS \"role: DbRole\",\n               disabled_at, created_at, time_zone, password_hash\n        FROM users WHERE lower(username) = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -90,46 +90,33 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "time_zone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "time_zone"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "password_hash",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "password_hash"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        {
-          "Custom": {
-            "name": "username",
-            "kind": {
-              "Domain": "Text"
-            }
-          }
-        },
-        {
-          "Custom": {
-            "name": "email_address",
-            "kind": {
-              "Domain": "Text"
-            }
-          }
-        },
-        {
-          "Custom": {
-            "name": "password_hash",
-            "kind": {
-              "Domain": "Text"
-            }
-          }
-        },
-        {
-          "Custom": {
-            "name": "user_role",
-            "kind": {
-              "Enum": [
-                "user",
-                "editor",
-                "admin"
-              ]
-            }
-          }
-        }
+        "Text"
       ]
     },
     "nullable": [
@@ -139,8 +126,10 @@
       true,
       false,
       true,
+      false,
+      false,
       false
     ]
   },
-  "hash": "5651cd75200bca64a77c11e5a789b369996b658135f7fd81ec11e2dd968dc99e"
+  "hash": "d50215ecdde3884c117f6ed49223e47e7f4bec283750ca879ce67076d1fabd20"
 }
