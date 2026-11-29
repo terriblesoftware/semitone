@@ -808,3 +808,78 @@ async fn tags_are_decided_by_votes_and_follow_merges(pool: PgPool) {
         ]
     );
 }
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn movements_are_created_in_place_respecting_locks(pool: PgPool) {
+    let h = Harness::new(pool).await;
+    let sonata = h.work("Piano Sonata No. 14").await;
+    let catalog = h.app.catalog();
+    let first = catalog
+        .create_work(
+            &h.user,
+            t("I. Adagio sostenuto"),
+            Headline::Composer,
+            Some(placement(sonata, 1)),
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        h.work_details(sonata)
+            .await
+            .movements
+            .iter()
+            .map(|m| m.id)
+            .collect::<Vec<_>>(),
+        [first]
+    );
+    // Creation and placement are both in history.
+    assert_eq!(
+        catalog
+            .history(semitone_domain::edit::EntityRef::Work(first))
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
+
+    h.edit(
+        &h.admin,
+        CatalogEdit::SetLocked {
+            entity: semitone_domain::edit::EntityRef::Work(sonata),
+            locked: true,
+        },
+    )
+    .await
+    .unwrap();
+    let refused = catalog
+        .create_work(
+            &h.user,
+            t("II. Allegretto"),
+            Headline::Composer,
+            Some(placement(sonata, 2)),
+            None,
+        )
+        .await;
+    assert!(
+        matches!(refused, Err(EditError::Forbidden(_))),
+        "{refused:?}"
+    );
+    // Nothing half-created was left behind.
+    let found = catalog
+        .search(&semitone_domain::browse::SearchQuery::parse("Allegretto").unwrap())
+        .await
+        .unwrap();
+    assert_eq!(found.works, Vec::new());
+    catalog
+        .create_work(
+            &h.admin,
+            t("II. Allegretto"),
+            Headline::Composer,
+            Some(placement(sonata, 2)),
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(h.work_details(sonata).await.movements.len(), 2);
+}

@@ -35,6 +35,7 @@ use crate::{
 pub(super) fn routes() -> Router<WebState> {
     Router::new()
         .route("/catalog/edit", post(edit))
+        .route("/catalog/works", post(create_work))
         .route("/catalog/edits/{id}/revert", post(revert))
         .route("/catalog/proposals", post(propose))
         .route("/edit/recent", get(recent_page))
@@ -70,6 +71,60 @@ async fn edit(
     };
     flash.set(&session).await?;
     Ok(Redirect::to(return_to.as_str()))
+}
+
+/// Creates a work, or a movement when a parent is given.
+async fn create_work(
+    State(app): State<App>,
+    SignedIn(actor): SignedIn,
+    session: Session,
+    Form(fields): Form<Fields>,
+) -> Result<Redirect, WebError> {
+    let return_to = edit_form::return_to(&fields);
+    let form = match edit_form::new_work(&fields) {
+        Ok(form) => form,
+        Err(Invalid(message)) => {
+            Flash::alert(message).set(&session).await?;
+            return Ok(Redirect::to(return_to.as_str()));
+        }
+    };
+    let movement = form.placement.is_some();
+    match app
+        .catalog()
+        .create_work(
+            &actor,
+            form.title,
+            form.headline,
+            form.placement,
+            form.reason,
+        )
+        .await
+    {
+        Ok(work) => {
+            let message = if movement {
+                "Movement added."
+            } else {
+                "Work created."
+            };
+            Flash::notice(message).set(&session).await?;
+            // A new movement is seen in its parent's list; a new work on its own page.
+            Ok(Redirect::to(
+                if movement {
+                    return_to.as_str().to_owned()
+                } else {
+                    format!("/work/{work}")
+                }
+                .as_str(),
+            ))
+        }
+        Err(EditError::Internal(err)) => Err(err.into()),
+        Err(other) => {
+            Flash::alert(sentence(&other.to_string()))
+                .set(&session)
+                .await?;
+            Ok(Redirect::to(return_to.as_str()))
+        }
+    }
 }
 
 async fn revert(

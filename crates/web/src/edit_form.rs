@@ -118,6 +118,30 @@ pub(crate) fn merge_target(fields: &Fields) -> Result<MergeTarget, Invalid> {
     })
 }
 
+/// A parsed work-creation form: a new work, or (with a placement) a
+/// movement of another.
+#[derive(Debug)]
+pub(crate) struct NewWork {
+    pub(crate) title: Title,
+    pub(crate) headline: Headline,
+    pub(crate) placement: Option<Placement>,
+    pub(crate) reason: Option<EditReason>,
+}
+
+pub(crate) fn new_work(fields: &Fields) -> Result<NewWork, Invalid> {
+    let form = Form(fields);
+    Ok(NewWork {
+        title: form.parsed("title", Title::parse)?,
+        headline: form
+            .optional("headline", |h: &str| {
+                h.parse::<Headline>().map_err(|_| "unknown headline")
+            })?
+            .unwrap_or_default(),
+        placement: form.placement("parent", "position")?,
+        reason: reason(fields)?,
+    })
+}
+
 /// The `return_to` field, if it is a safe local path.
 pub(crate) fn return_to(fields: &Fields) -> LocalPath {
     fields
@@ -302,6 +326,33 @@ mod tests {
         assert_eq!(
             (to.parent, to.position),
             (WorkId::from_raw(1), Position::FIRST)
+        );
+    }
+
+    #[test]
+    fn new_works_and_movements() {
+        let work = new_work(&fields(&[("title", " Winterreise ")])).unwrap();
+        assert_eq!(
+            (work.title.as_str(), work.headline, work.placement),
+            ("Winterreise", Headline::default(), None)
+        );
+        let movement = new_work(&fields(&[
+            ("title", "Gute Nacht"),
+            ("parent", "/work/7"),
+            ("position", "1"),
+            ("headline", "composer"),
+        ]))
+        .unwrap();
+        assert_eq!(movement.placement.unwrap().parent, WorkId::from_raw(7));
+        assert_eq!(movement.headline, Headline::Composer);
+        assert!(new_work(&fields(&[("title", "")])).is_err());
+        assert!(
+            new_work(&fields(&[
+                ("title", "x"),
+                ("parent", "7"),
+                ("position", "zero")
+            ]))
+            .is_err()
         );
     }
 

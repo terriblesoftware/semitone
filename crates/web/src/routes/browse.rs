@@ -12,6 +12,7 @@ use axum::{
 use semitone_app::App;
 use semitone_domain::{
     PersonId,
+    account::{Permission, User},
     explore::{BrowseKind, BrowsePage, BrowseQuery, BrowseSort, Heard},
     listening::ListeningTime,
     tag::{TagKind, TagName},
@@ -82,6 +83,8 @@ fn href(query: &BrowseQuery) -> String {
 struct BrowsePageView {
     chrome: Chrome,
     signed_in: bool,
+    /// Whether the viewer may create works.
+    can_create: bool,
     kind: &'static str,
     kinds: Vec<Choice>,
     groups: Vec<FacetGroup>,
@@ -113,7 +116,8 @@ struct Row {
 }
 
 impl BrowsePageView {
-    fn new(chrome: Chrome, signed_in: bool, query: &BrowseQuery, page: BrowsePage) -> Self {
+    fn new(chrome: Chrome, viewer: Option<&User>, query: &BrowseQuery, page: BrowsePage) -> Self {
+        let signed_in = viewer.is_some();
         let kind = query.kind();
         let groups = TagKind::ALL
             .into_iter()
@@ -148,6 +152,7 @@ impl BrowsePageView {
         Self {
             chrome,
             signed_in,
+            can_create: viewer.is_some_and(|v| v.can(Permission::EditCatalog)),
             kind: kind.as_str(),
             kinds: BrowseKind::ALL
                 .iter()
@@ -200,7 +205,7 @@ async fn page(
     let signed_in = viewer.is_some();
     let query = parse(raw.as_deref(), signed_in);
     let page = app.explore().browse(viewer.as_ref(), &query).await?;
-    render(&BrowsePageView::new(chrome, signed_in, &query, page))
+    render(&BrowsePageView::new(chrome, viewer.as_ref(), &query, page))
 }
 
 #[cfg(test)]

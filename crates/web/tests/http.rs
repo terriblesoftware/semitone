@@ -897,7 +897,7 @@ mod catalog_pages {
 
         let page = body(browser.get("/browse?kind=works&tag=sonata").await).await;
         assert!(
-            page.contains("Moonlight Sonata") && !page.contains("Winterreise"),
+            page.contains(">Moonlight Sonata</a>") && !page.contains(">Winterreise</a>"),
             "{page}"
         );
         assert!(page.contains(r#"value="sonata" checked"#) && page.contains(r#"name="heard""#));
@@ -909,6 +909,85 @@ mod catalog_pages {
                 .await
                 .status(),
             StatusCode::OK
+        );
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn creating_a_work_and_its_movements(pool: PgPool) {
+        let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+        assert!(
+            !body(browser.get("/browse").await)
+                .await
+                .contains("Create work"),
+            "signed out"
+        );
+        register(&mut browser, "listener", "").await;
+        assert!(
+            body(browser.get("/browse").await)
+                .await
+                .contains("Create work")
+        );
+
+        let created = browser
+            .post_form(
+                "/catalog/works",
+                &[
+                    ("title", "Winterreise, D. 911"),
+                    ("headline", "composer"),
+                    ("return_to", "/browse"),
+                ],
+            )
+            .await;
+        assert_eq!(created.status(), StatusCode::SEE_OTHER);
+        let work = created.headers()[header::LOCATION]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let page = body(browser.get(&work).await).await;
+        assert!(
+            page.contains("Winterreise, D. 911")
+                && page.contains("Work created.")
+                && page.contains("Add a movement")
+        );
+
+        let id = work.trim_start_matches("/work/");
+        for (position, title) in [("1", "Gute Nacht"), ("2", "Die Wetterfahne")] {
+            let added = browser
+                .post_form(
+                    "/catalog/works",
+                    &[
+                        ("title", title),
+                        ("parent", id),
+                        ("position", position),
+                        ("return_to", &work),
+                    ],
+                )
+                .await;
+            assert_eq!(added.headers()[header::LOCATION], work.as_str());
+        }
+        let page = body(browser.get(&work).await).await;
+        let (first, second) = (
+            page.find("Gute Nacht").unwrap(),
+            page.find("Die Wetterfahne").unwrap(),
+        );
+        assert!(first < second, "movements in order");
+        assert!(page.contains("Movement added."));
+        assert!(
+            page.contains(r#"name="position" type="number" min="1" value="3""#),
+            "next position suggested"
+        );
+
+        let blank = browser
+            .post_form(
+                "/catalog/works",
+                &[("title", " "), ("return_to", "/browse")],
+            )
+            .await;
+        assert_eq!(blank.headers()[header::LOCATION], "/browse");
+        assert!(
+            body(browser.get("/browse").await)
+                .await
+                .contains("The “title” field is required.")
         );
     }
 

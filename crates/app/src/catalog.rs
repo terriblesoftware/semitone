@@ -13,7 +13,7 @@ use semitone_domain::{
         Lookup, MergeProposal, PersonDetails, RecordingDetails, SearchQuery, SearchResults,
         UnmatchedTrack, WorkDetails,
     },
-    catalog::{Headline, Title},
+    catalog::{Headline, Placement, Title},
     edit::{CatalogEdit, EditQuota, EditReason, EditRecord, EditSource, EntityRef, MergeTarget},
 };
 use thiserror::Error;
@@ -173,11 +173,15 @@ impl CatalogService<'_> {
     }
 
     /// Creates a new whole work.
+    /// Creates a work, or (with `placement`) a movement of another work.
+    /// Creation and placement are two edits in history, applied atomically;
+    /// placing under a locked work needs an editor, as any edit to it does.
     pub async fn create_work(
         self,
         actor: &User,
         title: Title,
         headline: Headline,
+        placement: Option<Placement>,
         reason: Option<EditReason>,
     ) -> Result<WorkId, EditError> {
         actor.authorize(Permission::EditCatalog)?;
@@ -200,6 +204,15 @@ impl CatalogService<'_> {
             },
         )
         .await?;
+        if let Some(placement) = placement {
+            let place = CatalogEdit::SetPlacement {
+                work,
+                from: None,
+                to: Some(placement),
+            };
+            self.commit_in(&mut tx, Editor::User(actor), &place, reason.as_ref(), None)
+                .await?;
+        }
         tx.commit().await?;
         Ok(work)
     }
@@ -217,11 +230,29 @@ impl CatalogService<'_> {
             return Err(EditError::NoChange);
         }
         let mut tx = self.app.db.begin().await?;
-        let touches_locked = edits::any_locked(&mut tx, &edit.entities()).await?;
+        let id = self
+            .commit_in(&mut tx, editor, edit, reason, reverts)
+            .await?;
+        tx.commit().await?;
+        tracing::info!(edit = %id, summary = %edit, "catalog edited");
+        Ok(id)
+    }
+
+    /// [`Self::commit`] within the caller's transaction, so several edits
+    /// can form one atomic change.
+    async fn commit_in(
+        self,
+        tx: &mut semitone_db::Transaction,
+        editor: Editor<'_>,
+        edit: &CatalogEdit,
+        reason: Option<&EditReason>,
+        reverts: Option<EditId>,
+    ) -> Result<EditId, EditError> {
+        let touches_locked = edits::any_locked(&mut *tx, &edit.entities()).await?;
         let required = edit.required_permission(touches_locked);
         let (source, actor) = match editor {
             Editor::User(user) => {
-                self.check_quota(&mut tx, user).await?;
+                self.check_quota(tx, user).await?;
                 user.authorize(required)?;
                 (EditSource::User, Some(user.id))
             }
@@ -235,9 +266,9 @@ impl CatalogService<'_> {
             }
         };
 
-        edits::apply(&mut tx, edit).await?;
-        let id = edits::record(
-            &mut tx,
+        edits::apply(&mut *tx, edit).await?;
+        Ok(edits::record(
+            &mut *tx,
             &NewEdit {
                 source,
                 actor,
@@ -246,10 +277,7 @@ impl CatalogService<'_> {
                 reverts,
             },
         )
-        .await?;
-        tx.commit().await?;
-        tracing::info!(edit = %id, ?source, summary = %edit, "catalog edited");
-        Ok(id)
+        .await?)
     }
 
     async fn check_quota(

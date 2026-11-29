@@ -74,13 +74,15 @@ pub struct ProviderRelease {
     pub image: Option<ImageUrl>,
 }
 
-/// Which credit is a work's public face (its "artist").
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// Which credit is a work's public face (its "artist"). Performer by
+/// default; works by known composers are promoted to composer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Headline {
     /// Shown by composer: *Beethoven — Symphony No. 5*.
     Composer,
     /// Shown by performer: *Taylor Swift — Anti-Hero*.
+    #[default]
     Performer,
 }
 

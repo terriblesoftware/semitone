@@ -81,6 +81,17 @@
 <section class="card">
   <h2>Edit</h2>
   <details class="inline-edit">
+    <summary>Add a movement</summary>
+    <form method="post" action="/catalog/works" class="inline-form">
+      <input type="hidden" name="parent" value="{{ work.id }}">
+      <input type="hidden" name="headline" value="{{ work.headline.as_str() }}">
+      <input type="hidden" name="return_to" value="{{ path }}">
+      <label>Title <input name="title" maxlength="500" required placeholder="e.g. II. Adagio sostenuto"></label>
+      <label>Position <input name="position" type="number" min="1" value="{{ work.movements.len() + 1 }}" required></label>
+      <button type="submit">Add movement</button>
+    </form>
+  </details>
+  <details class="inline-edit">
     <summary>Title and catalogue number</summary>
     <form method="post" action="/catalog/edit" class="inline-form">
       <input type="hidden" name="op" value="rename_work">
