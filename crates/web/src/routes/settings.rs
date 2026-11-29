@@ -38,7 +38,6 @@ pub(super) fn routes() -> Router<WebState> {
 #[template(path = "settings.html")]
 struct SettingsPage {
     chrome: Chrome,
-    flash: Option<Flash>,
     username: String,
     display_name: String,
     profile_errors: FieldErrors,
@@ -80,15 +79,9 @@ impl SpotifySection {
 }
 
 impl SettingsPage {
-    async fn load(
-        app: &App,
-        session: &Session,
-        chrome: Chrome,
-        user: &User,
-    ) -> Result<Self, WebError> {
+    async fn load(app: &App, chrome: Chrome, user: &User) -> Result<Self, WebError> {
         Ok(Self {
             chrome,
-            flash: Flash::take(session).await?,
             username: user.username.to_string(),
             display_name: user
                 .display_name
@@ -108,10 +101,9 @@ impl SettingsPage {
 async fn page(
     State(app): State<App>,
     SignedIn(user): SignedIn,
-    session: Session,
     chrome: Chrome,
 ) -> Result<Response, WebError> {
-    render(&SettingsPage::load(&app, &session, chrome, &user).await?)
+    render(&SettingsPage::load(&app, chrome, &user).await?)
 }
 
 #[derive(Deserialize)]
@@ -133,7 +125,7 @@ async fn update_profile(
     );
 
     let Some((display_name,)) = errors.complete((display_name,)) else {
-        let mut page = SettingsPage::load(&app, &session, chrome, &user).await?;
+        let mut page = SettingsPage::load(&app, chrome, &user).await?;
         page.display_name = form.display_name;
         page.profile_errors = errors;
         return render_with(StatusCode::UNPROCESSABLE_ENTITY, &page);
@@ -191,7 +183,7 @@ async fn change_password(
         }
     }
 
-    let mut page = SettingsPage::load(&app, &session, chrome, &user).await?;
+    let mut page = SettingsPage::load(&app, chrome, &user).await?;
     page.password_errors = errors;
     render_with(StatusCode::UNPROCESSABLE_ENTITY, &page)
 }

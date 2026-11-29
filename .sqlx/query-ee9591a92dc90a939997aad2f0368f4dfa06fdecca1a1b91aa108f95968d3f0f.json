@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM recording_credits WHERE recording_id = $1 AND person_id = $2 AND role = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        {
+          "Custom": {
+            "name": "performance_role",
+            "kind": {
+              "Enum": [
+                "primary",
+                "featured",
+                "soloist",
+                "conductor",
+                "ensemble",
+                "choir"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ee9591a92dc90a939997aad2f0368f4dfa06fdecca1a1b91aa108f95968d3f0f"
+}

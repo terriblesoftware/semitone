@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE recordings SET locked = $2 WHERE id = $1 AND locked <> $2 AND merged_into IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b1f374263b6aa8ecf5f8929cb7bee003408d11fda5f668f972b011079eef6004"
+}

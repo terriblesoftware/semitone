@@ -1,0 +1,8 @@
+{% extends "layout.html" %}
+{% import "catalog_macros.html" as catalog %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<p class="eyebrow"><a href="{{ back }}">← Back</a></p>
+<h1>{{ title }}</h1>
+<section class="card">{% call catalog::edit_list(edits) %}{% endcall %}</section>
+{% endblock %}

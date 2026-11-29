@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH released AS (\n               UPDATE works SET mbid = NULL, catalog_number = NULL, parent_id = NULL, position = NULL\n               WHERE id = $1\n               RETURNING (SELECT mbid FROM works WHERE id = $1) AS mbid,\n                         (SELECT catalog_number FROM works WHERE id = $1) AS catalog_number\n           )\n           UPDATE works SET mbid = coalesce(works.mbid, released.mbid),\n                            catalog_number = coalesce(works.catalog_number, released.catalog_number)\n           FROM released WHERE works.id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cf15a68be1ab715c9c6b4870603955defe3cfaa41378347af85dccd024eaecbb"
+}

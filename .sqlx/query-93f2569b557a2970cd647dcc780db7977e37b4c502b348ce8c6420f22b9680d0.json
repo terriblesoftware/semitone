@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO work_credits (work_id, person_id, role, ordinal)\n           SELECT work_id, $2, role, ordinal FROM work_credits WHERE person_id = $1\n           ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "93f2569b557a2970cd647dcc780db7977e37b4c502b348ce8c6420f22b9680d0"
+}

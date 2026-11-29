@@ -1,0 +1,61 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.person_id, p.name::text AS \"name!\", c.role AS \"role: DbPerformanceRole\"\n           FROM recording_credits c JOIN persons p ON p.id = c.person_id\n           WHERE c.recording_id = $1\n           ORDER BY c.ordinal, p.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "person_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "recording_credits",
+            "name": "person_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "role: DbPerformanceRole",
+        "type_info": {
+          "Custom": {
+            "name": "performance_role",
+            "kind": {
+              "Enum": [
+                "primary",
+                "featured",
+                "soloist",
+                "conductor",
+                "ensemble",
+                "choir"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "recording_credits",
+            "name": "role"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "f35d453451acfac3ae550e043670bb8e1a71ad20e81b6ed99272013c3902cc3c"
+}

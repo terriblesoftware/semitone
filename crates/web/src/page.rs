@@ -9,12 +9,16 @@ use axum::{
 };
 use semitone_domain::account::{Permission, User};
 
-use crate::{WebState, auth::Viewer, error::WebError};
+use tower_sessions::Session;
+
+use crate::{WebState, auth::Viewer, error::WebError, flash::Flash};
 
 /// Layout data for a full page. Every page template has a `chrome` field.
 #[derive(Debug, Clone)]
 pub(crate) struct Chrome {
     pub(crate) viewer: Option<NavViewer>,
+    /// A one-shot message left by the previous request (post/redirect/get).
+    pub(crate) flash: Option<Flash>,
     /// Appended to asset URLs so browsers refetch them after an upgrade.
     pub(crate) asset_version: &'static str,
 }
@@ -33,6 +37,7 @@ impl Chrome {
                 username: user.username.to_string(),
                 is_admin: user.can(Permission::ManageUsers),
             }),
+            flash: None,
             asset_version: env!("CARGO_PKG_VERSION"),
         }
     }
@@ -43,7 +48,12 @@ impl FromRequestParts<WebState> for Chrome {
 
     async fn from_request_parts(parts: &mut Parts, state: &WebState) -> Result<Self, WebError> {
         let Viewer(user) = Viewer::from_request_parts(parts, state).await?;
-        Ok(Self::for_viewer(user.as_ref()))
+        let mut chrome = Self::for_viewer(user.as_ref());
+        // Only full pages show (and so consume) flash messages.
+        if let Some(session) = parts.extensions.get::<Session>() {
+            chrome.flash = Flash::take(session).await?;
+        }
+        Ok(chrome)
     }
 }
 

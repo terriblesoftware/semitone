@@ -17,6 +17,9 @@ pub enum InternalError {
     Sealing(String),
     #[error("startup: {0}")]
     Startup(String),
+    /// A dependency is temporarily unavailable; the operation may be retried.
+    #[error("temporarily unavailable: {0}")]
+    Retryable(String),
 }
 
 /// Lets `?` lift both [`InternalError`] and [`DbError`] into a use-case error

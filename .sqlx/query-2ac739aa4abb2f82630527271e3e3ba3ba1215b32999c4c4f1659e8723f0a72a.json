@@ -1,0 +1,146 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.id, e.source AS \"source: DbEditSource\", e.actor_id, u.username::text AS username,\n                  e.operation, e.inverse IS NOT NULL AS \"revertible!\", e.reason, e.reverts,\n                  (SELECT r.id FROM edits r WHERE r.reverts = e.id) AS reverted_by,\n                  e.created_at\n           FROM edit_entities ee\n           JOIN edits e ON e.id = ee.edit_id\n           LEFT JOIN users u ON u.id = e.actor_id\n           WHERE ee.entity_kind = $1 AND ee.entity_id = $2\n           ORDER BY e.id DESC LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "edits",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "source: DbEditSource",
+        "type_info": {
+          "Custom": {
+            "name": "edit_source",
+            "kind": {
+              "Enum": [
+                "user",
+                "musicbrainz"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "edits",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "actor_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "edits",
+            "name": "actor_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "username",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "operation",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "edits",
+            "name": "operation"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "revertible!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "edits",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "reverts",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "edits",
+            "name": "reverts"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "reverted_by",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "edits",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "entity_kind",
+            "kind": {
+              "Enum": [
+                "person",
+                "work",
+                "recording",
+                "release",
+                "source_track"
+              ]
+            }
+          }
+        },
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null,
+      false,
+      null,
+      true,
+      true,
+      null,
+      false
+    ]
+  },
+  "hash": "2ac739aa4abb2f82630527271e3e3ba3ba1215b32999c4c4f1659e8723f0a72a"
+}

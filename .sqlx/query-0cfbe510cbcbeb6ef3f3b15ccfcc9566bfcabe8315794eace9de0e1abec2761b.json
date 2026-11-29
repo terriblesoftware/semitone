@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT inverse, EXISTS (SELECT 1 FROM edits r WHERE r.reverts = e.id) AS \"already_reverted!\"\n           FROM edits e WHERE e.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "inverse",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "edits",
+            "name": "inverse"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "already_reverted!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "0cfbe510cbcbeb6ef3f3b15ccfcc9566bfcabe8315794eace9de0e1abec2761b"
+}

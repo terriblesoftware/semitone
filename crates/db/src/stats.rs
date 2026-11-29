@@ -102,6 +102,7 @@ pub async fn top_artists(
     .collect()
 }
 
+/// Whole works, each including all of its movements.
 pub async fn top_works(
     executor: impl PgExecutor<'_>,
     user: UserId,
@@ -113,10 +114,11 @@ pub async fn top_works(
         r#"
         SELECT w.id, w.title::text AS "title!",
                array(
-                   SELECT p.name::text FROM recordings r2
+                   SELECT p.name::text FROM work_ancestors a
+                   JOIN recordings r2 ON r2.work_id = a.work_id
                    JOIN recording_headliners h ON h.recording_id = r2.id
                    JOIN persons p ON p.id = h.person_id
-                   WHERE r2.work_id = w.id
+                   WHERE a.ancestor_id = w.id
                    GROUP BY p.id, p.name
                    ORDER BY min(h.ordinal), p.id
                    LIMIT 3
@@ -126,7 +128,8 @@ pub async fn top_works(
         FROM listens l
         JOIN source_tracks st ON st.id = l.source_track_id
         JOIN recordings r ON r.id = st.recording_id
-        JOIN works w ON w.id = r.work_id
+        JOIN work_roots wr ON wr.work_id = r.work_id
+        JOIN works w ON w.id = wr.root_id
         WHERE l.user_id = $1 AND ($2::timestamptz IS NULL OR l.started_at >= $2)
         GROUP BY w.id
         ORDER BY CASE WHEN $3 THEN sum(l.played) ELSE count(*) FILTER (WHERE l.scrobbled) END DESC,

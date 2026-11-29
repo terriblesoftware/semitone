@@ -12,7 +12,7 @@
     <li>
       <span class="rank">{{ row.rank }}</span>
       <div class="rank-body">
-        <span class="rank-title">{{ row.title }}</span>
+        <a class="rank-title" href="{{ row.href }}">{{ row.title }}</a>
         {%- if !row.subtitle.is_empty() %}<span class="muted rank-subtitle">{{ row.subtitle }}</span>{% endif %}
         <meter value="{{ row.value }}" max="{{ row.max }}"></meter>
       </div>

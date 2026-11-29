@@ -20,6 +20,7 @@ fn app(pool: PgPool, registration: RegistrationPolicy) -> App {
         Settings {
             registration,
             spotify: None,
+            musicbrainz: None,
         },
     )
     .expect("app")

@@ -1,0 +1,32 @@
+{% extends "layout.html" %}
+{% block title %}Search{% endblock %}
+{% block content %}
+<h1>Search</h1>
+<form method="get" action="/search" class="inline-form" role="search">
+  <label>Artists, works and recordings <input type="search" name="q" value="{{ query }}" minlength="2" maxlength="100" autofocus></label>
+  <button type="submit">Search</button>
+</form>
+{%- if let Some(results) = results %}
+{%- if results.is_empty() %}
+<p class="muted">Nothing matches “{{ query }}”.</p>
+{%- else %}
+<div class="rankings">
+  {%- if !results.persons.is_empty() %}
+  <section class="card"><h2>Artists</h2>
+    <ul class="history">{% for p in results.persons %}<li><a class="rank-title" href="/artist/{{ p.id }}">{{ p.name }}</a></li>{% endfor %}</ul>
+  </section>
+  {%- endif %}
+  {%- if !results.works.is_empty() %}
+  <section class="card"><h2>Works</h2>
+    <ul class="history">{% for w in results.works %}<li><div><a class="rank-title" href="/work/{{ w.id }}">{{ w.title }}</a>{% if let Some(n) = w.catalog_number %}<span class="muted">{{ n }}</span>{% endif %}</div><span class="tabular">{{ w.totals.time }}</span></li>{% endfor %}</ul>
+  </section>
+  {%- endif %}
+  {%- if !results.recordings.is_empty() %}
+  <section class="card"><h2>Recordings</h2>
+    <ul class="history">{% for r in results.recordings %}<li><div><a class="rank-title" href="/recording/{{ r.id }}">{{ r.title }}</a><span class="muted">{{ r.artists|join(", ") }}</span></div><span class="tabular">{{ r.totals.time }}</span></li>{% endfor %}</ul>
+  </section>
+  {%- endif %}
+</div>
+{%- endif %}
+{%- endif %}
+{% endblock %}

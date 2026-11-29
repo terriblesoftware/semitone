@@ -19,6 +19,8 @@ pkgs.testers.runNixOSTest {
         clientId = "0123456789abcdef0123456789abcdef";
         clientSecretFile = pkgs.writeText "spotify-client-secret" "test-secret";
       };
+      # Unreachable from the sandbox: lookups back off, the service carries on.
+      musicbrainz.enable = true;
     };
     environment.systemPackages = [ pkgs.curl ];
   };
@@ -75,6 +77,11 @@ pkgs.testers.runNixOSTest {
     assert redirect.startswith("https://accounts.spotify.com/authorize?"), redirect
     assert "client_id=0123456789abcdef0123456789abcdef" in redirect, redirect
     assert "redirect_uri=http%3A%2F%2F127.0.0.1%3A8080%2Fconnections%2Fspotify%2Fcallback" in redirect, redirect
+
+    # The catalog is browsable and searchable.
+    machine.succeed("curl --fail --silent http://127.0.0.1:8080/edit/recent")
+    machine.succeed("curl --fail --silent 'http://127.0.0.1:8080/search?q=goldberg'")
+    machine.succeed("curl --fail --silent http://127.0.0.1:8080/edit/merges")
 
     # Restarting keeps data (migrations are idempotent).
     machine.systemctl("restart semitone.service")

@@ -11,8 +11,11 @@ mod database;
 mod enums;
 mod error;
 
+pub mod browse;
 pub mod catalog;
+pub mod edits;
 pub mod invites;
+pub mod jobs;
 pub mod listening;
 pub mod spotify_accounts;
 pub mod stats;

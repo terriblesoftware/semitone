@@ -1,0 +1,82 @@
+{#- Shared building blocks for catalog pages. -#}
+
+{%- macro edit_list(edits) %}
+{%- if edits.is_empty() %}
+<p class="muted">No edits yet.</p>
+{%- else %}
+<ol class="edit-list">
+  {%- for edit in edits %}
+  <li>
+    <div class="edit-main">
+      <span class="edit-summary">{{ edit.summary }}</span>
+      {%- for link in edit.links %} <a class="muted" href="{{ link }}">{{ link }}</a>{% endfor %}
+      {%- if let Some(reason) = edit.reason %}<span class="muted edit-reason">“{{ reason }}”</span>{% endif %}
+    </div>
+    <div class="edit-meta muted">
+      #{{ edit.id }} ·
+      {%- if let Some(author) = edit.author %} <a href="/user/{{ author }}">{{ author }}</a>{% else %} {{ edit.author_label }}{% endif %}
+      · {{ edit.when }}
+      {%- if let Some(reverts) = edit.reverts %} · reverts #{{ reverts }}{% endif %}
+      {%- if let Some(reverted_by) = edit.reverted_by %} · <span class="badge">reverted by #{{ reverted_by }}</span>{% endif %}
+      {%- if edit.can_revert %}
+      <form method="post" action="/catalog/edits/{{ edit.id }}/revert" class="inline">
+        <input type="hidden" name="return_to" value="/edit/recent">
+        <button type="submit" class="link small-link">Revert</button>
+      </form>
+      {%- endif %}
+    </div>
+  </li>
+  {%- endfor %}
+</ol>
+{%- endif %}
+{%- endmacro %}
+
+{%- macro curation_footer(kind, id, path, can, locked) %}
+<section class="card curation">
+  <h2>Curation</h2>
+  <p><a href="{{ path }}/history">View the edit history</a></p>
+  {%- if can.edit %}
+  <details>
+    <summary>Merge this {{ kind }} into another</summary>
+    <form method="post" action="{% if can.restructure %}/catalog/edit{% else %}/catalog/proposals{% endif %}" class="form">
+      <input type="hidden" name="op" value="merge">
+      <input type="hidden" name="kind" value="{% if kind == "artist" %}person{% else %}{{ kind }}{% endif %}">
+      <input type="hidden" name="from" value="{{ id }}">
+      <input type="hidden" name="return_to" value="{{ path }}">
+      <label>The {{ kind }} to keep
+        <input name="into" placeholder="Paste its page link or id" required>
+      </label>
+      <label>Reason <span class="optional">optional</span><input name="reason" maxlength="1000"></label>
+      {%- if can.restructure %}
+      <button type="submit" class="danger">Merge now</button>
+      {%- else %}
+      <button type="submit">Propose merge</button>
+      <span class="hint">An editor reviews proposals at <a href="/edit/merges">Merges</a>.</span>
+      {%- endif %}
+    </form>
+  </details>
+  {%- endif %}
+  {%- if can.restructure %}
+  <form method="post" action="/catalog/edit" class="inline">
+    <input type="hidden" name="op" value="{% if locked %}unlock{% else %}lock{% endif %}">
+    <input type="hidden" name="kind" value="{% if kind == "artist" %}person{% else %}{{ kind }}{% endif %}">
+    <input type="hidden" name="id" value="{{ id }}">
+    <input type="hidden" name="return_to" value="{{ path }}">
+    <button type="submit" class="secondary small">{% if locked %}Unlock{% else %}Lock{% endif %}</button>
+  </form>
+  {%- endif %}
+</section>
+{%- endmacro %}
+
+{%- macro totals_stats(totals) %}
+<section class="stats">
+  <div class="stat">
+    <span class="stat-value" title="{{ totals.time.exact() }}">{{ totals.time }}</span>
+    <span class="stat-label">listened on this instance</span>
+  </div>
+  <div class="stat">
+    <span class="stat-value">{{ totals.scrobbles }}</span>
+    <span class="stat-label">scrobbles</span>
+  </div>
+</section>
+{%- endmacro %}

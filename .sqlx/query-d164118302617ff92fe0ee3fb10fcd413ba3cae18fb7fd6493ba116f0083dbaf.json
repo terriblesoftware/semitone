@@ -1,0 +1,75 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id, r.title::text AS \"title!\", r.work_id, w.title::text AS \"work_title!\",\n                  array(SELECT p.name::text FROM recording_headliners h JOIN persons p ON p.id = h.person_id\n                        WHERE h.recording_id = r.id ORDER BY h.ordinal, p.id) AS \"artists!\",\n                  coalesce(rt.played, 0) AS \"played!\", coalesce(rt.scrobbles, 0) AS \"scrobbles!\"\n           FROM unnest($1::bigint[]) WITH ORDINALITY AS wanted (id, ord)\n           JOIN recordings r ON r.id = wanted.id\n           JOIN works w ON w.id = r.work_id\n           LEFT JOIN recording_totals rt ON rt.recording_id = r.id\n           ORDER BY wanted.ord",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "recordings",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "work_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "recordings",
+            "name": "work_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "work_title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "artists!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "played!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "scrobbles!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "d164118302617ff92fe0ee3fb10fcd413ba3cae18fb7fd6493ba116f0083dbaf"
+}

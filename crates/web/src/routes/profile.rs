@@ -126,6 +126,8 @@ struct ListeningView {
 
 struct RankRow {
     rank: usize,
+    /// The entry's catalog page.
+    href: String,
     title: String,
     subtitle: String,
     time: ListeningTime,
@@ -154,7 +156,7 @@ fn metric_value(totals: Totals, metric: Metric) -> u64 {
 fn rank_rows<T>(
     entries: Vec<Ranked<T>>,
     metric: Metric,
-    describe: impl Fn(T) -> (String, String),
+    describe: impl Fn(T) -> (String, String, String),
 ) -> Vec<RankRow> {
     let max = entries
         .first()
@@ -163,9 +165,10 @@ fn rank_rows<T>(
     (1..)
         .zip(entries)
         .map(|(rank, entry)| {
-            let (title, subtitle) = describe(entry.item);
+            let (href, title, subtitle) = describe(entry.item);
             RankRow {
                 rank,
+                href,
                 title,
                 subtitle,
                 time: entry.totals.time,
@@ -177,8 +180,16 @@ fn rank_rows<T>(
         .collect()
 }
 
-fn titled<Id>(entry: TitledEntry<Id>) -> (String, String) {
-    (entry.title, entry.artists.join(", "))
+fn titled<Id: std::fmt::Display>(
+    kind: &'static str,
+) -> impl Fn(TitledEntry<Id>) -> (String, String, String) {
+    move |entry| {
+        (
+            format!("/{kind}/{}", entry.id),
+            entry.title,
+            entry.artists.join(", "),
+        )
+    }
 }
 
 impl ListeningView {
@@ -190,10 +201,10 @@ impl ListeningView {
             lifetime: profile.lifetime,
             metric_is_time: metric == Metric::Time,
             artists: rank_rows(profile.top_artists, metric, |artist| {
-                (artist.name, String::new())
+                (format!("/artist/{}", artist.id), artist.name, String::new())
             }),
-            works: rank_rows(profile.top_works, metric, titled),
-            recordings: rank_rows(profile.top_recordings, metric, titled),
+            works: rank_rows(profile.top_works, metric, titled("work")),
+            recordings: rank_rows(profile.top_recordings, metric, titled("recording")),
             recent: profile.recent.into_iter().map(RecentRow::new).collect(),
         }
     }

@@ -2029,6 +2029,7 @@ dependencies = [
  "getrandom 0.4.3",
  "semitone-db",
  "semitone-domain",
+ "semitone-musicbrainz",
  "semitone-spotify",
  "serde",
  "serde_json",
@@ -2046,10 +2047,12 @@ name = "semitone-db"
 version = "0.1.0"
 dependencies = [
  "semitone-domain",
+ "serde_json",
  "sqlx",
  "thiserror",
  "time",
  "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -2058,8 +2061,24 @@ version = "0.1.0"
 dependencies = [
  "phc",
  "serde",
+ "serde_json",
  "thiserror",
  "time",
+ "uuid",
+]
+
+[[package]]
+name = "semitone-musicbrainz"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "semitone-domain",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "url",
+ "wiremock",
 ]
 
 [[package]]
@@ -2352,6 +2371,7 @@ dependencies = [
  "tokio-stream",
  "tracing",
  "url",
+ "uuid",
  "webpki-roots",
 ]
 
@@ -2419,6 +2439,7 @@ dependencies = [
  "thiserror",
  "time",
  "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -2454,6 +2475,7 @@ dependencies = [
  "thiserror",
  "time",
  "tracing",
+ "uuid",
  "whoami",
 ]
 
@@ -2480,6 +2502,7 @@ dependencies = [
  "time",
  "tracing",
  "url",
+ "uuid",
 ]
 
 [[package]]
@@ -3047,6 +3070,17 @@ name = "utf_types"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
+
+[[package]]
+name = "uuid"
+version = "1.29.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
+dependencies = [
+ "js-sys",
+ "serde_core",
+ "wasm-bindgen",
+]
 
 [[package]]
 name = "valuable"

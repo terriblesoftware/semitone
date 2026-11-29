@@ -39,6 +39,7 @@ impl Browser {
             Settings {
                 registration,
                 spotify,
+                musicbrainz: None,
             },
         )
         .unwrap();
@@ -418,4 +419,177 @@ async fn profiles_render_rankings_and_period_controls(pool: PgPool) {
     let fragment = browser.get("/user/listener/now-playing").await;
     assert_eq!(fragment.status(), StatusCode::OK);
     assert!(body(fragment).await.contains(r#"hx-trigger="every 15s""#));
+}
+
+// ---------------------------------------------------------------------------
+// Catalog
+// ---------------------------------------------------------------------------
+
+mod catalog_pages {
+    use semitone_db::catalog;
+    use semitone_domain::{
+        WorkId,
+        catalog::{Headline, Title},
+    };
+
+    use super::*;
+
+    async fn work(pool: &PgPool, title: &str) -> WorkId {
+        catalog::insert_work(
+            pool,
+            &Title::parse(title).unwrap(),
+            None,
+            Headline::Composer,
+        )
+        .await
+        .unwrap()
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn editing_a_work_through_its_page(pool: PgPool) {
+        let id = work(&pool, "Goldberg Variations").await;
+        let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+
+        // Anonymous visitors read; they get no edit controls.
+        let page = body(browser.get(&format!("/work/{id}")).await).await;
+        assert!(page.contains("<h1>Goldberg Variations</h1>"));
+        assert!(!page.contains("rename_work"));
+
+        register(&mut browser, "editor", "").await;
+        let page = body(browser.get(&format!("/work/{id}")).await).await;
+        assert!(
+            page.contains(r#"value="rename_work""#),
+            "signed-in users can edit"
+        );
+
+        let path = format!("/work/{id}");
+        let saved = browser
+            .post_form(
+                "/catalog/edit",
+                &[
+                    ("op", "rename_work"),
+                    ("work", &id.to_string()),
+                    ("from", "Goldberg Variations"),
+                    ("to", "Goldberg Variations, BWV 988"),
+                    ("return_to", &path),
+                ],
+            )
+            .await;
+        assert_eq!(location(&saved), path);
+        let page = body(browser.get(&path).await).await;
+        assert!(page.contains("Saved."));
+        assert!(page.contains("<h1>Goldberg Variations, BWV 988</h1>"));
+
+        // Submitting the same (now stale) form again conflicts, and says so.
+        browser
+            .post_form(
+                "/catalog/edit",
+                &[
+                    ("op", "rename_work"),
+                    ("work", &id.to_string()),
+                    ("from", "Goldberg Variations"),
+                    ("to", "Something else"),
+                    ("return_to", &path),
+                ],
+            )
+            .await;
+        let page = body(browser.get(&path).await).await;
+        assert!(page.contains("Someone else changed this in the meantime"));
+        assert!(page.contains("<h1>Goldberg Variations, BWV 988</h1>"));
+
+        // The change is in the work's history and in recent changes.
+        let history = body(browser.get(&format!("{path}/history")).await).await;
+        assert!(
+            history
+                .contains("Renamed work “Goldberg Variations” to “Goldberg Variations, BWV 988”")
+        );
+        assert!(history.contains("Revert"));
+        assert!(
+            body(browser.get("/edit/recent").await)
+                .await
+                .contains("Goldberg Variations, BWV 988")
+        );
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn merged_entries_redirect_and_users_can_only_propose(pool: PgPool) {
+        let keep = work(&pool, "Für Elise").await;
+        let duplicate = work(&pool, "Fur Elise").await;
+        let mut admin = Browser::new(pool.clone(), RegistrationPolicy::Open).await;
+        register(&mut admin, "founder", "").await;
+        let mut user = Browser::new(pool, RegistrationPolicy::Open).await;
+        register(&mut user, "listener", "").await;
+
+        // A regular user's merge form proposes rather than merges.
+        let page = body(user.get(&format!("/work/{duplicate}")).await).await;
+        assert!(page.contains("Propose merge"));
+        user.post_form(
+            "/catalog/proposals",
+            &[
+                ("kind", "work"),
+                ("from", &duplicate.to_string()),
+                ("into", &format!("/work/{keep}")),
+                ("return_to", "/"),
+            ],
+        )
+        .await;
+        let merges = body(admin.get("/edit/merges").await).await;
+        assert!(merges.contains(&format!("/work/{duplicate}")));
+
+        // The admin accepts it; the duplicate now redirects to the survivor.
+        let accept = merges.find("/accept").expect("an accept button");
+        let action_start = merges[..accept].rfind("action=\"").unwrap() + "action=\"".len();
+        let action = &merges[action_start..accept + "/accept".len()];
+        admin.post_form(action, &[]).await;
+        let redirect = admin.get(&format!("/work/{duplicate}")).await;
+        assert_eq!(redirect.status(), StatusCode::PERMANENT_REDIRECT);
+        assert_eq!(location(&redirect), format!("/work/{keep}"));
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn search_lists_matches(pool: PgPool) {
+        let id = work(&pool, "Symphony No. 5 in C Minor").await;
+        let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+        let page = body(browser.get("/search?q=symphony").await).await;
+        assert!(page.contains(&format!(r#"href="/work/{id}""#)));
+        let empty = body(browser.get("/search?q=zzzz").await).await;
+        assert!(empty.contains("Nothing matches"));
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn artist_and_recording_pages_render_with_controls(pool: PgPool) {
+        use semitone_domain::catalog::{ExternalId, PerformanceRole, PersonName, Provider};
+        let w = work(&pool, "Aria").await;
+        let recording =
+            catalog::insert_recording(&pool, w, &Title::parse("Aria (1981)").unwrap(), None)
+                .await
+                .unwrap();
+        let gould = catalog::find_or_create_person(
+            &pool,
+            Provider::Spotify,
+            &ExternalId::parse("gould").unwrap(),
+            &PersonName::parse("Glenn Gould").unwrap(),
+        )
+        .await
+        .unwrap();
+        catalog::insert_recording_credit(&pool, recording, gould, PerformanceRole::Primary, 0)
+            .await
+            .unwrap();
+
+        let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+        register(&mut browser, "founder", "").await;
+        let artist = body(browser.get(&format!("/artist/{gould}")).await).await;
+        assert!(artist.contains("<h1>Glenn Gould</h1>"));
+        assert!(artist.contains(&format!(r#"href="/recording/{recording}""#)));
+        assert!(artist.contains("Merge now"), "admins merge directly");
+        assert!(artist.contains(">Lock<"), "admins can lock");
+
+        let page = body(browser.get(&format!("/recording/{recording}")).await).await;
+        assert!(page.contains(&format!(r#"Recording of <a href="/work/{w}">Aria</a>"#)));
+        assert!(page.contains("Remove Glenn Gould (performer)"));
+        assert_eq!(
+            browser.get("/artist/999999").await.status(),
+            StatusCode::NOT_FOUND
+        );
+    }
 }

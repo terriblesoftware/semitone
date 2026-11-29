@@ -222,3 +222,29 @@ meter::-moz-meter-bar { background: var(--accent-soft); border-radius: 999px; }
 .history li > div { display: grid; min-width: 0; }
 .history .muted { font-size: 0.85rem; }
 .history-figures { display: flex; gap: 0.6rem; align-items: baseline; white-space: nowrap; }
+
+/* Catalog */
+
+.nav-search { flex: 1; max-width: 22rem; margin: 0; }
+.nav-search input { padding: 0.35rem 0.7rem; font-size: 0.9rem; }
+@media (max-width: 40rem) { .nav-search { display: none; } }
+
+.breadcrumbs { font-size: 0.9rem; margin-bottom: 0.25rem; }
+.breadcrumbs a { color: var(--muted); }
+a.rank-title { color: var(--text); text-decoration: none; }
+a.rank-title:hover { color: var(--accent); text-decoration: underline; }
+
+details.inline-edit { margin: 0 0 1rem; }
+details.inline-edit > summary { cursor: pointer; color: var(--accent); font-weight: 600; margin-bottom: 0.5rem; }
+details.inline-edit form { margin: 0.5rem 0; }
+.curation details > summary { cursor: pointer; color: var(--accent); }
+.curation .form { margin-top: 0.75rem; max-width: 28rem; }
+
+.edit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+.edit-list li { border-bottom: 1px solid var(--border); padding-bottom: 0.75rem; }
+.edit-list li:last-child { border-bottom: 0; padding-bottom: 0; }
+.edit-main { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; }
+.edit-summary { font-weight: 600; }
+.edit-reason { font-style: italic; }
+.edit-meta { font-size: 0.85rem; margin-top: 0.2rem; }
+button.small-link { font-size: 0.85rem; color: var(--accent); }

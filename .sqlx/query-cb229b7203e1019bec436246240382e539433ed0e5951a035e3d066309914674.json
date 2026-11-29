@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT w.id FROM works w\n           WHERE w.parent_id IS NULL AND w.merged_into IS NULL AND w.title = $1\n             AND (EXISTS (SELECT 1 FROM work_credits c WHERE c.work_id = w.id AND c.person_id = ANY($2))\n               OR EXISTS (SELECT 1 FROM work_ancestors a\n                          JOIN recordings r ON r.work_id = a.work_id\n                          JOIN recording_credits c ON c.recording_id = r.id\n                          WHERE a.ancestor_id = w.id AND c.person_id = ANY($2)))\n           ORDER BY w.id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "works",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cb229b7203e1019bec436246240382e539433ed0e5951a035e3d066309914674"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE persons SET merged_into = $2 WHERE merged_into = $1 OR id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5c4b77077af955dd61dcdf5381b3b508b83698667de4b258834d8166d1003ada"
+}

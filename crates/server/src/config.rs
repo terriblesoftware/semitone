@@ -20,8 +20,8 @@ use figment::{
     providers::{Env, Format, Serialized, Toml},
 };
 use semitone_app::{
-    InvalidSealingKey, SealingKey, SpotifyClientId, SpotifyClientSecret, SpotifyEndpoints,
-    SpotifySettings,
+    InvalidSealingKey, MusicBrainzContact, MusicBrainzSettings, SealingKey, SpotifyClientId,
+    SpotifyClientSecret, SpotifyEndpoints, SpotifySettings,
 };
 use semitone_domain::registration::RegistrationPolicy;
 use semitone_web::{PublicUrl, PublicUrlError};
@@ -37,6 +37,7 @@ pub(crate) struct Config {
     pub(crate) registration: RegistrationPolicy,
     pub(crate) database: DatabaseConfig,
     pub(crate) spotify: Option<SpotifySettings>,
+    pub(crate) musicbrainz: Option<MusicBrainzSettings>,
 }
 
 /// Where Spotify redirects back to after authorization.
@@ -80,6 +81,11 @@ struct RawConfig {
     spotify_client_id: Option<String>,
     spotify_client_secret: Option<String>,
     spotify_client_secret_file: Option<PathBuf>,
+    /// Enables MusicBrainz enrichment: where MusicBrainz can reach the
+    /// operator (a URL or email address), as their usage policy requires.
+    musicbrainz_contact: Option<String>,
+    /// A MusicBrainz-compatible service (e.g. a mirror), ending in `/ws/2/`.
+    musicbrainz_url: Option<String>,
 }
 
 /// Defaults for every key that has a sensible one. `database_url` has none.
@@ -137,6 +143,12 @@ pub(crate) enum ConfigError {
          but `public_url` is {0}"
     )]
     InsecureSpotifyRedirect(String),
+    #[error("`musicbrainz_contact` must be a URL or email address")]
+    MusicBrainzContact,
+    #[error("`musicbrainz_url` must be an http(s) URL ending in `/`")]
+    MusicBrainzUrl,
+    #[error("`musicbrainz_url` needs `musicbrainz_contact` too")]
+    MusicBrainzUrlWithoutContact,
 }
 
 impl Config {
@@ -182,6 +194,7 @@ impl Config {
                 max_connections: raw.database_max_connections,
             },
             spotify,
+            musicbrainz: musicbrainz_settings(raw.musicbrainz_contact, raw.musicbrainz_url)?,
         })
     }
 }
@@ -205,6 +218,30 @@ fn spotify_settings(
         endpoints: SpotifyEndpoints::spotify(),
         sealing_key: SealingKey::from_base64(secret_key)?,
     })
+}
+
+fn musicbrainz_settings(
+    contact: Option<String>,
+    url: Option<String>,
+) -> Result<Option<MusicBrainzSettings>, ConfigError> {
+    let Some(contact) = contact else {
+        return match url {
+            Some(_) => Err(ConfigError::MusicBrainzUrlWithoutContact),
+            None => Ok(None),
+        };
+    };
+    let base = url
+        .map(|url| {
+            Url::parse(&url)
+                .ok()
+                .filter(|u| matches!(u.scheme(), "http" | "https") && u.path().ends_with('/'))
+                .ok_or(ConfigError::MusicBrainzUrl)
+        })
+        .transpose()?;
+    Ok(Some(MusicBrainzSettings {
+        contact: MusicBrainzContact::parse(&contact).ok_or(ConfigError::MusicBrainzContact)?,
+        base,
+    }))
 }
 
 /// A secret given either inline or as a file (e.g. a systemd credential).
@@ -342,5 +379,28 @@ mod tests {
         ));
         assert!(at("http://127.0.0.1:8080").is_ok());
         assert!(at("https://music.example.org").is_ok());
+    }
+
+    #[test]
+    fn musicbrainz_is_opt_in() {
+        let base = r#"database_url = "postgres:///semitone""#;
+        assert!(with(base).unwrap().musicbrainz.is_none());
+        let enabled = with(&format!(
+            "{base}\nmusicbrainz_contact = \"ops@example.org\""
+        ))
+        .unwrap();
+        assert!(enabled.musicbrainz.is_some());
+        assert!(matches!(
+            with(&format!(
+                "{base}\nmusicbrainz_url = \"https://mb.local/ws/2/\""
+            )),
+            Err(ConfigError::MusicBrainzUrlWithoutContact)
+        ));
+        assert!(matches!(
+            with(&format!(
+                "{base}\nmusicbrainz_contact = \"x@y.z\"\nmusicbrainz_url = \"https://mb.local/ws/2\""
+            )),
+            Err(ConfigError::MusicBrainzUrl)
+        ));
     }
 }

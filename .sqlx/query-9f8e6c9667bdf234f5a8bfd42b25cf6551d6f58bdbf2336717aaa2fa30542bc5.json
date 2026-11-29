@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM recording_credits WHERE recording_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9f8e6c9667bdf234f5a8bfd42b25cf6551d6f58bdbf2336717aaa2fa30542bc5"
+}

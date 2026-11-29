@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE persons SET name = $3 WHERE id = $1 AND name = $2 AND merged_into IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        {
+          "Custom": {
+            "name": "person_name",
+            "kind": {
+              "Domain": "Text"
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6f8c135e0108e0c4372a9e1cc4e7ff2943233b06eab2e7de4f68d6214986964f"
+}

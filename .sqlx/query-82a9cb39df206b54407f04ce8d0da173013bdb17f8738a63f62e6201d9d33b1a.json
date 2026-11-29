@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM work_credits WHERE work_id = $1 AND person_id = $2 AND role = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        {
+          "Custom": {
+            "name": "work_role",
+            "kind": {
+              "Enum": [
+                "composer",
+                "lyricist",
+                "librettist",
+                "arranger"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "82a9cb39df206b54407f04ce8d0da173013bdb17f8738a63f62e6201d9d33b1a"
+}

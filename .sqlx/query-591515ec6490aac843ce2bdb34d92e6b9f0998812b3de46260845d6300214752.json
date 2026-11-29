@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM recordings\n           WHERE merged_into IS NULL AND (title::text ILIKE $2 OR word_similarity($1, title::text) > 0.45)\n           ORDER BY (title::text ILIKE $2) DESC, word_similarity($1, title::text) DESC, id\n           LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "recordings",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "591515ec6490aac843ce2bdb34d92e6b9f0998812b3de46260845d6300214752"
+}

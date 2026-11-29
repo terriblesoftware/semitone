@@ -1,0 +1,27 @@
+{% extends "layout.html" %}
+{% block title %}Merge proposals{% endblock %}
+{% block content %}
+<h1>Merge proposals</h1>
+<section class="card">
+  {%- if proposals.is_empty() %}
+  <p class="muted">No open proposals.</p>
+  {%- else %}
+  <ul class="history">
+    {%- for p in proposals %}
+    <li>
+      <div>
+        <span class="rank-title">Merge {{ p.kind }} <a href="{{ p.from }}">{{ p.from }}</a> into <a href="{{ p.into }}">{{ p.into }}</a></span>
+        <span class="muted">{% if let Some(author) = p.author %}by {{ author }} · {% endif %}{{ p.when }}{% if let Some(reason) = p.reason %} · “{{ reason }}”{% endif %}</span>
+      </div>
+      {%- if can_decide %}
+      <span class="history-figures">
+        <form method="post" action="/edit/merges/{{ p.id }}/accept" class="inline"><button type="submit" class="small">Merge</button></form>
+        <form method="post" action="/edit/merges/{{ p.id }}/reject" class="inline"><button type="submit" class="small secondary">Reject</button></form>
+      </span>
+      {%- endif %}
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+</section>
+{% endblock %}

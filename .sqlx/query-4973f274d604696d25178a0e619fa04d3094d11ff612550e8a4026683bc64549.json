@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entity_kind AS \"kind: DbEntityKind\", source_id, target_id\n           FROM merge_proposals WHERE id = $1 AND status = 'open' FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind: DbEntityKind",
+        "type_info": {
+          "Custom": {
+            "name": "entity_kind",
+            "kind": {
+              "Enum": [
+                "person",
+                "work",
+                "recording",
+                "release",
+                "source_track"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "merge_proposals",
+            "name": "entity_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "source_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "merge_proposals",
+            "name": "source_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "target_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "merge_proposals",
+            "name": "target_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4973f274d604696d25178a0e619fa04d3094d11ff612550e8a4026683bc64549"
+}

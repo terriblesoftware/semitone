@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE works SET mbid = $3 WHERE id = $1 AND mbid IS NOT DISTINCT FROM $2 AND merged_into IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5d28d9b485acaacb39b6587302c76cc8b0bb50b84626f90ee29f2d4b4e973ad5"
+}

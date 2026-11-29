@@ -2,9 +2,6 @@
 {% block title %}Settings{% endblock %}
 {% block content %}
 <h1>Settings</h1>
-{%- if let Some(flash) = flash %}
-<p class="{{ flash.class() }}" role="status">{{ flash.message }}</p>
-{%- endif %}
 
 <section class="card" id="spotify">
   <h2>Spotify</h2>

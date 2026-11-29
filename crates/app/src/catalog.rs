@@ -1,130 +1,336 @@
-//! Bringing provider items into the shared catalog.
+//! Curating the shared catalog: browsing, wiki-style edits with history and
+//! revert, and merges (proposed by anyone, performed by editors).
 
 use semitone_db::{
-    Lock, Transaction,
-    catalog::{self, NewSourceTrack, SourceTrackSummary},
+    browse::{self, ProposeError},
+    catalog,
+    edits::{self, ApplyError, NewEdit, RecordError},
 };
 use semitone_domain::{
-    RecordingId,
-    catalog::{Headline, PerformanceRole, Provider, WorkRole},
+    EditId, PersonId, ProposalId, RecordingId, WorkId,
+    account::{Permission, PermissionDenied, User},
+    browse::{
+        Lookup, MergeProposal, PersonDetails, RecordingDetails, SearchQuery, SearchResults,
+        UnmatchedTrack, WorkDetails,
+    },
+    catalog::{Headline, Title},
+    edit::{CatalogEdit, EditQuota, EditReason, EditRecord, EditSource, EntityRef, MergeTarget},
 };
-use semitone_spotify::SpotifyTrack;
+use thiserror::Error;
+use time::{Duration, OffsetDateTime};
 
-use crate::{App, InternalError};
+use crate::{CatalogService, InternalError, error::internal_error_conversions};
 
-impl App {
-    /// The source track for a Spotify item, creating it (and, if needed, its
-    /// recording, work, credits and release) on first sight.
-    pub(crate) async fn ingest_spotify_track(
-        &self,
-        track: &SpotifyTrack,
-    ) -> Result<SourceTrackSummary, InternalError> {
-        let provider = Provider::Spotify;
-        // Fast path: almost every observation is of a known item.
-        if let Some(known) = catalog::find_source_track(self.db.pool(), provider, &track.id).await?
-        {
-            return Ok(known);
+/// Who is making an edit.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Editor<'a> {
+    User(&'a User),
+    MusicBrainz,
+}
+
+/// How many entries history lists and queues show.
+const LIST_LIMIT: i64 = 100;
+const SEARCH_LIMIT: i64 = 20;
+
+#[derive(Debug, Error)]
+pub enum EditError {
+    #[error("that change does nothing")]
+    NoChange,
+    #[error(transparent)]
+    Forbidden(#[from] PermissionDenied),
+    #[error("you have made too many edits recently; please wait a while")]
+    QuotaExceeded,
+    #[error("someone else changed this in the meantime; reload and try again")]
+    Conflict,
+    #[error("that no longer exists")]
+    NotFound(EntityRef),
+    #[error("that was merged into another entry; edit that one instead")]
+    Merged(EntityRef),
+    #[error("a work cannot become part of itself")]
+    Cycle,
+    #[error("that edit cannot be undone automatically")]
+    NotRevertible,
+    #[error("no such edit")]
+    UnknownEdit,
+    #[error("that edit has already been reverted")]
+    AlreadyReverted,
+    #[error("no such open proposal")]
+    UnknownProposal,
+    #[error(transparent)]
+    Internal(InternalError),
+}
+
+internal_error_conversions!(EditError);
+
+impl From<ApplyError> for EditError {
+    fn from(err: ApplyError) -> Self {
+        match err {
+            ApplyError::Conflict => Self::Conflict,
+            ApplyError::NotFound(entity) => Self::NotFound(entity),
+            ApplyError::Merged(entity) => Self::Merged(entity),
+            ApplyError::Cycle => Self::Cycle,
+            ApplyError::Unsupported => Self::NotRevertible,
+            ApplyError::Db(db) => db.into(),
         }
+    }
+}
 
-        let mut tx = self.db.begin().await?;
-        tx.lock(Lock::CatalogIngest).await?;
-        // Another poller may have ingested it while we waited for the lock.
-        if let Some(known) = catalog::find_source_track(&mut *tx, provider, &track.id).await? {
-            return Ok(known);
+impl From<RecordError> for EditError {
+    fn from(err: RecordError) -> Self {
+        match err {
+            RecordError::AlreadyReverted => Self::AlreadyReverted,
+            RecordError::Db(db) => db.into(),
         }
+    }
+}
 
-        let release = match &track.album {
-            Some(album) => Some(
-                catalog::find_or_create_release(
-                    &mut *tx,
-                    provider,
-                    &album.id,
-                    &album.title,
-                    album.image.as_ref(),
-                )
-                .await?,
-            ),
-            None => None,
-        };
+#[derive(Debug, Error)]
+pub enum ProposeMergeError {
+    #[error("an entry cannot be merged into itself")]
+    SameEntity,
+    #[error("this merge has already been proposed")]
+    AlreadyProposed,
+    #[error(transparent)]
+    Forbidden(#[from] PermissionDenied),
+    #[error(transparent)]
+    Internal(InternalError),
+}
 
-        // The same ISRC is the same recording, whichever release it is on.
-        let known_recording = match &track.isrc {
-            Some(isrc) => catalog::recording_for_isrc(&mut *tx, isrc).await?,
-            None => None,
-        };
-        let recording = match known_recording {
-            Some(recording) => recording,
-            None => create_recording(&mut tx, track).await?,
-        };
+internal_error_conversions!(ProposeMergeError);
 
-        let id = catalog::insert_source_track(
-            &mut *tx,
-            &NewSourceTrack {
-                provider,
-                external_id: &track.id,
-                title: &track.title,
-                duration: track.duration,
-                isrc: track.isrc.as_ref(),
-                release,
-                recording: Some(recording),
+impl CatalogService<'_> {
+    // -- Browsing ------------------------------------------------------------
+
+    pub async fn person(
+        self,
+        id: PersonId,
+    ) -> Result<Lookup<PersonDetails, PersonId>, InternalError> {
+        let mut conn = self.app.db.connection().await?;
+        Ok(browse::person(&mut conn, id).await?)
+    }
+
+    pub async fn work(self, id: WorkId) -> Result<Lookup<WorkDetails, WorkId>, InternalError> {
+        let mut conn = self.app.db.connection().await?;
+        Ok(browse::work(&mut conn, id).await?)
+    }
+
+    pub async fn recording(
+        self,
+        id: RecordingId,
+    ) -> Result<Lookup<RecordingDetails, RecordingId>, InternalError> {
+        let mut conn = self.app.db.connection().await?;
+        Ok(browse::recording(&mut conn, id).await?)
+    }
+
+    pub async fn search(self, query: &SearchQuery) -> Result<SearchResults, InternalError> {
+        let mut conn = self.app.db.connection().await?;
+        Ok(browse::search(&mut conn, query, SEARCH_LIMIT).await?)
+    }
+
+    pub async fn unmatched(self) -> Result<Vec<UnmatchedTrack>, InternalError> {
+        let mut conn = self.app.db.connection().await?;
+        Ok(browse::unmatched_tracks(&mut conn, LIST_LIMIT).await?)
+    }
+
+    pub async fn history(self, entity: EntityRef) -> Result<Vec<EditRecord>, InternalError> {
+        Ok(edits::for_entity(self.app.db.pool(), entity, LIST_LIMIT).await?)
+    }
+
+    pub async fn recent_edits(self) -> Result<Vec<EditRecord>, InternalError> {
+        Ok(edits::recent(self.app.db.pool(), LIST_LIMIT).await?)
+    }
+
+    // -- Editing -------------------------------------------------------------
+
+    /// Applies an edit on behalf of `actor`, recording it in the history.
+    pub async fn edit(
+        self,
+        actor: &User,
+        edit: CatalogEdit,
+        reason: Option<EditReason>,
+    ) -> Result<EditId, EditError> {
+        self.commit(Editor::User(actor), &edit, reason.as_ref(), None)
+            .await
+    }
+
+    /// Undoes an earlier edit by applying its inverse, which only succeeds
+    /// if nothing it touched has changed since.
+    pub async fn revert(
+        self,
+        actor: &User,
+        target: EditId,
+        reason: Option<EditReason>,
+    ) -> Result<EditId, EditError> {
+        let found = edits::revert_target(self.app.db.pool(), target)
+            .await?
+            .ok_or(EditError::UnknownEdit)?;
+        if found.already_reverted {
+            return Err(EditError::AlreadyReverted);
+        }
+        let inverse = found.inverse.ok_or(EditError::NotRevertible)?;
+        self.commit(Editor::User(actor), &inverse, reason.as_ref(), Some(target))
+            .await
+    }
+
+    /// Creates a new whole work.
+    pub async fn create_work(
+        self,
+        actor: &User,
+        title: Title,
+        headline: Headline,
+        reason: Option<EditReason>,
+    ) -> Result<WorkId, EditError> {
+        actor.authorize(Permission::EditCatalog)?;
+        let mut tx = self.app.db.begin().await?;
+        self.check_quota(&mut tx, actor).await?;
+        let work = catalog::insert_work(&mut *tx, &title, None, headline).await?;
+        let edit = CatalogEdit::CreateWork {
+            work,
+            title,
+            headline,
+        };
+        edits::record(
+            &mut tx,
+            &NewEdit {
+                source: EditSource::User,
+                actor: Some(actor.id),
+                edit: &edit,
+                reason: reason.as_ref(),
+                reverts: None,
             },
         )
         .await?;
         tx.commit().await?;
-
-        tracing::debug!(source_track = %id, title = %track.title, "ingested new Spotify track");
-        Ok(SourceTrackSummary {
-            id,
-            duration: track.duration,
-        })
+        Ok(work)
     }
-}
 
-/// Creates a work and recording for a track never seen before.
-///
-/// Spotify credits everyone as a flat list of "artists". Artists already
-/// known as composers are credited as the work's composers (and the work is
-/// headlined by them); everyone else performed the recording. Editors, or
-/// MusicBrainz enrichment, refine this later without touching any listen.
-async fn create_recording(
-    tx: &mut Transaction,
-    track: &SpotifyTrack,
-) -> Result<RecordingId, InternalError> {
-    let mut composers = Vec::new();
-    let mut performers = Vec::new();
-    for (ordinal, artist) in (0..=u8::MAX).zip(&track.artists) {
-        let person =
-            catalog::find_or_create_person(&mut **tx, Provider::Spotify, &artist.id, &artist.name)
-                .await?;
-        let side = if catalog::is_composer(&mut **tx, person).await? {
-            &mut composers
-        } else {
-            &mut performers
+    /// The one path every edit takes: quota, permission (lock-aware),
+    /// compare-and-set application, and history, all in one transaction.
+    pub(crate) async fn commit(
+        self,
+        editor: Editor<'_>,
+        edit: &CatalogEdit,
+        reason: Option<&EditReason>,
+        reverts: Option<EditId>,
+    ) -> Result<EditId, EditError> {
+        if edit.is_noop() {
+            return Err(EditError::NoChange);
+        }
+        let mut tx = self.app.db.begin().await?;
+        let touches_locked = edits::any_locked(&mut tx, &edit.entities()).await?;
+        let required = edit.required_permission(touches_locked);
+        let (source, actor) = match editor {
+            Editor::User(user) => {
+                self.check_quota(&mut tx, user).await?;
+                user.authorize(required)?;
+                (EditSource::User, Some(user.id))
+            }
+            // Automated sources make ordinary edits only: they never merge,
+            // and never touch what editors have locked.
+            Editor::MusicBrainz => {
+                if required != Permission::EditCatalog {
+                    return Err(EditError::Forbidden(PermissionDenied(required)));
+                }
+                (EditSource::MusicBrainz, None)
+            }
         };
-        side.push((ordinal, person));
-    }
 
-    let headline = if composers.is_empty() {
-        Headline::Performer
-    } else {
-        Headline::Composer
-    };
-    let work = catalog::insert_work(&mut **tx, &track.title, headline).await?;
-    for &(ordinal, person) in &composers {
-        catalog::insert_work_credit(&mut **tx, work, person, WorkRole::Composer, ordinal).await?;
-    }
-
-    let recording =
-        catalog::insert_recording(&mut **tx, work, &track.title, Some(track.duration)).await?;
-    for &(ordinal, person) in &performers {
-        catalog::insert_recording_credit(
-            &mut **tx,
-            recording,
-            person,
-            PerformanceRole::Primary,
-            ordinal,
+        edits::apply(&mut tx, edit).await?;
+        let id = edits::record(
+            &mut tx,
+            &NewEdit {
+                source,
+                actor,
+                edit,
+                reason,
+                reverts,
+            },
         )
         .await?;
+        tx.commit().await?;
+        tracing::info!(edit = %id, ?source, summary = %edit, "catalog edited");
+        Ok(id)
     }
-    Ok(recording)
+
+    async fn check_quota(
+        self,
+        tx: &mut semitone_db::Transaction,
+        actor: &User,
+    ) -> Result<(), EditError> {
+        let now = OffsetDateTime::now_utc();
+        let recent =
+            edits::count_by_actor_since(&mut **tx, actor.id, now - Duration::hours(1)).await?;
+        if EditQuota::DEFAULT.allows(actor, recent, now) {
+            Ok(())
+        } else {
+            Err(EditError::QuotaExceeded)
+        }
+    }
+
+    // -- Merges --------------------------------------------------------------
+
+    /// Asks editors to merge two entries. Open to every user.
+    pub async fn propose_merge(
+        self,
+        actor: &User,
+        target: MergeTarget,
+        reason: Option<EditReason>,
+    ) -> Result<ProposalId, ProposeMergeError> {
+        actor.authorize(Permission::EditCatalog)?;
+        if target.is_reflexive() {
+            return Err(ProposeMergeError::SameEntity);
+        }
+        let mut conn = self.app.db.connection().await?;
+        browse::propose_merge(
+            &mut conn,
+            target,
+            Some(actor.id),
+            reason.as_ref().map(EditReason::as_str),
+        )
+        .await
+        .map_err(|err| match err {
+            ProposeError::AlreadyProposed => ProposeMergeError::AlreadyProposed,
+            ProposeError::Db(db) => db.into(),
+        })
+    }
+
+    pub async fn open_proposals(self) -> Result<Vec<MergeProposal>, InternalError> {
+        let mut conn = self.app.db.connection().await?;
+        Ok(browse::open_proposals(&mut conn, LIST_LIMIT).await?)
+    }
+
+    /// Accepts (performing the merge) or rejects a proposal. Editors only.
+    pub async fn resolve_proposal(
+        self,
+        actor: &User,
+        proposal: ProposalId,
+        accept: bool,
+    ) -> Result<Option<EditId>, EditError> {
+        actor.authorize(Permission::RestructureCatalog)?;
+        let mut tx = self.app.db.begin().await?;
+        let target = browse::open_proposal(&mut tx, proposal)
+            .await?
+            .ok_or(EditError::UnknownProposal)?;
+        let merged = if accept {
+            let edit = CatalogEdit::Merge(target);
+            edits::apply(&mut tx, &edit).await?;
+            let id = edits::record(
+                &mut tx,
+                &NewEdit {
+                    source: EditSource::User,
+                    actor: Some(actor.id),
+                    edit: &edit,
+                    reason: None,
+                    reverts: None,
+                },
+            )
+            .await?;
+            Some(id)
+        } else {
+            None
+        };
+        browse::resolve_proposal(&mut tx, proposal, actor.id, merged).await?;
+        tx.commit().await?;
+        Ok(merged)
+    }
 }

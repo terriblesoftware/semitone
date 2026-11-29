@@ -71,3 +71,13 @@ entity_id!(
     /// Identifies one listen.
     ListenId
 );
+
+entity_id!(
+    /// Identifies one catalog edit in the history.
+    EditId
+);
+
+entity_id!(
+    /// Identifies a merge proposal.
+    ProposalId
+);

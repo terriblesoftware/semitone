@@ -8,13 +8,18 @@
 mod id;
 
 pub mod account;
+pub mod browse;
 pub mod catalog;
 pub mod connection;
 pub mod credentials;
+pub mod edit;
 pub mod invite;
 pub mod listening;
 pub mod playback;
 pub mod registration;
 pub mod stats;
+pub mod track_title;
 
-pub use id::{ListenId, PersonId, RecordingId, ReleaseId, SourceTrackId, UserId, WorkId};
+pub use id::{
+    EditId, ListenId, PersonId, ProposalId, RecordingId, ReleaseId, SourceTrackId, UserId, WorkId,
+};

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO work_credits (work_id, person_id, role, ordinal)\n               SELECT $1, $2, $3, coalesce(max(ordinal) + 1, 0) FROM work_credits WHERE work_id = $1\n               ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        {
+          "Custom": {
+            "name": "work_role",
+            "kind": {
+              "Enum": [
+                "composer",
+                "lyricist",
+                "librettist",
+                "arranger"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fb8c9b5303b4c5f6203af6d1a935de3f867e736436993d919ff57b93d35f639c"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE recordings SET merged_into = $2 WHERE merged_into = $1 OR id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a92c78b277ee81de24d4155d8fd9e0cd3573d5b8e347f1709a167c36eda51ca5"
+}

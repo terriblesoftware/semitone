@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE works SET locked = $2 WHERE id = $1 AND locked <> $2 AND merged_into IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8a0f39caa2d50590c851b8b86d8d8f4a7ba7844189149d206451b66aa48870cf"
+}

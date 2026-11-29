@@ -1,0 +1,340 @@
+//! Catalog pages: artists, works, recordings, their histories, and search.
+//!
+//! Pages show edit controls to everyone signed in (the catalog is a wiki);
+//! locked entries and restructuring controls only to editors. The
+//! application layer enforces the same rules regardless of what is shown.
+
+use askama::Template;
+use axum::{
+    Router,
+    extract::{Path, Query, State},
+    response::Response,
+    routing::get,
+};
+use semitone_app::App;
+use semitone_domain::{
+    EditId, PersonId, RecordingId, WorkId,
+    account::{Permission, User},
+    browse::{Lookup, PersonDetails, RecordingDetails, SearchQuery, SearchResults, WorkDetails},
+    catalog::{Headline, PerformanceRole, WorkRole},
+    edit::{EditAuthor, EditRecord, EntityRef},
+};
+use serde::Deserialize;
+
+use crate::{
+    WebState,
+    auth::Viewer,
+    error::WebError,
+    format,
+    page::{Chrome, render},
+};
+
+pub(super) fn routes() -> Router<WebState> {
+    Router::new()
+        .route("/artist/{id}", get(person_page))
+        .route("/work/{id}", get(work_page))
+        .route("/recording/{id}", get(recording_page))
+        .route("/{kind}/{id}/history", get(history_page))
+        .route("/search", get(search_page))
+}
+
+// ---------------------------------------------------------------------------
+// Shared view pieces
+// ---------------------------------------------------------------------------
+
+/// What the viewer may do on a catalog page.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Abilities {
+    /// May make ordinary edits to this (unlocked) entry.
+    pub(super) edit: bool,
+    /// May lock, merge, and edit locked entries.
+    pub(super) restructure: bool,
+}
+
+impl Abilities {
+    pub(super) fn new(viewer: Option<&User>, locked: bool) -> Self {
+        let restructure = viewer.is_some_and(|v| v.can(Permission::RestructureCatalog));
+        let edit =
+            viewer.is_some_and(|v| v.can(Permission::EditCatalog)) && (!locked || restructure);
+        Self { edit, restructure }
+    }
+}
+
+/// The page URL of an entity, if it has one.
+pub(super) fn entity_path(entity: EntityRef) -> Option<String> {
+    match entity {
+        EntityRef::Person(id) => Some(format!("/artist/{id}")),
+        EntityRef::Work(id) => Some(format!("/work/{id}")),
+        EntityRef::Recording(id) => Some(format!("/recording/{id}")),
+        EntityRef::Release(_) | EntityRef::SourceTrack(_) => None,
+    }
+}
+
+/// One edit, as history lists show it.
+pub(super) struct EditView {
+    pub(super) id: i64,
+    pub(super) summary: String,
+    pub(super) author: Option<String>,
+    pub(super) author_label: String,
+    pub(super) when: String,
+    pub(super) reason: Option<String>,
+    pub(super) reverts: Option<i64>,
+    pub(super) reverted_by: Option<i64>,
+    pub(super) can_revert: bool,
+    /// Pages of the entities the edit touched.
+    pub(super) links: Vec<String>,
+}
+
+impl EditView {
+    pub(super) fn new(record: EditRecord, viewer_can_edit: bool) -> Self {
+        let (author, author_label) = match record.author {
+            EditAuthor::User { username, .. } => (Some(username.to_string()), username.to_string()),
+            EditAuthor::DeletedUser => (None, "deleted user".to_owned()),
+            EditAuthor::MusicBrainz => (None, "MusicBrainz".to_owned()),
+        };
+        Self {
+            id: record.id.get(),
+            summary: record.edit.to_string(),
+            links: record
+                .edit
+                .entities()
+                .into_iter()
+                .filter_map(entity_path)
+                .collect(),
+            author,
+            author_label,
+            when: format::date_time(record.created_at),
+            reason: record.reason,
+            reverts: record.reverts.map(EditId::get),
+            reverted_by: record.reverted_by.map(EditId::get),
+            can_revert: viewer_can_edit && record.revertible && record.reverted_by.is_none(),
+        }
+    }
+}
+
+pub(super) struct Choice {
+    pub(super) value: &'static str,
+    pub(super) label: &'static str,
+    pub(super) selected: bool,
+}
+
+fn choices<T: Copy + PartialEq>(
+    all: &[T],
+    selected: Option<T>,
+    name: fn(T) -> (&'static str, &'static str),
+) -> Vec<Choice> {
+    all.iter()
+        .map(|&v| {
+            let (value, label) = name(v);
+            Choice {
+                value,
+                label,
+                selected: selected == Some(v),
+            }
+        })
+        .collect()
+}
+
+fn work_roles() -> Vec<Choice> {
+    choices(WorkRole::ALL, Some(WorkRole::Composer), |r| {
+        (r.as_str(), r.label())
+    })
+}
+
+fn performance_roles() -> Vec<Choice> {
+    choices(PerformanceRole::ALL, Some(PerformanceRole::Primary), |r| {
+        (r.as_str(), r.label())
+    })
+}
+
+fn headlines(current: Headline) -> Vec<Choice> {
+    choices(Headline::ALL, Some(current), |h| (h.as_str(), h.label()))
+}
+
+/// Resolves a lookup to the entity, a redirect to its merge survivor, or 404.
+fn resolve<T, Id: std::fmt::Display>(lookup: Lookup<T, Id>, path: &str) -> Result<T, WebError> {
+    match lookup {
+        Lookup::Found(found) => Ok(found),
+        Lookup::MergedInto(into) => Err(WebError::Moved(format!("/{path}/{into}"))),
+        Lookup::Missing => Err(WebError::NotFound),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Artists
+// ---------------------------------------------------------------------------
+
+#[derive(Template)]
+#[template(path = "artist.html")]
+struct PersonPage {
+    chrome: Chrome,
+    /// This page's path, for return-to fields and sub-pages.
+    path: String,
+    person: PersonDetails,
+    can: Abilities,
+}
+
+async fn person_page(
+    State(app): State<App>,
+    Viewer(viewer): Viewer,
+    chrome: Chrome,
+    Path(id): Path<PersonId>,
+) -> Result<Response, WebError> {
+    let lookup = app.catalog().person(id).await?;
+    let person = resolve(lookup, "artist")?;
+    let can = Abilities::new(viewer.as_ref(), person.locked);
+    render(&PersonPage {
+        chrome,
+        path: format!("/artist/{}", person.id),
+        person,
+        can,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Works
+// ---------------------------------------------------------------------------
+
+#[derive(Template)]
+#[template(path = "work.html")]
+struct WorkPage {
+    chrome: Chrome,
+    path: String,
+    work: WorkDetails,
+    can: Abilities,
+    headlines: Vec<Choice>,
+    work_roles: Vec<Choice>,
+    /// The current placement, for the compare-and-set `from` fields.
+    parent_id: Option<i64>,
+}
+
+async fn work_page(
+    State(app): State<App>,
+    Viewer(viewer): Viewer,
+    chrome: Chrome,
+    Path(id): Path<WorkId>,
+) -> Result<Response, WebError> {
+    let lookup = app.catalog().work(id).await?;
+    let work = resolve(lookup, "work")?;
+    render(&WorkPage {
+        chrome,
+        path: format!("/work/{}", work.id),
+        can: Abilities::new(viewer.as_ref(), work.locked),
+        headlines: headlines(work.headline),
+        work_roles: work_roles(),
+        parent_id: work.ancestors.last().map(|(parent, _)| parent.get()),
+        work,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Recordings
+// ---------------------------------------------------------------------------
+
+#[derive(Template)]
+#[template(path = "recording.html")]
+struct RecordingPage {
+    chrome: Chrome,
+    path: String,
+    recording: RecordingDetails,
+    can: Abilities,
+    performance_roles: Vec<Choice>,
+    /// Links to each source at its provider.
+    source_links: Vec<Option<String>>,
+}
+
+async fn recording_page(
+    State(app): State<App>,
+    Viewer(viewer): Viewer,
+    chrome: Chrome,
+    Path(id): Path<RecordingId>,
+) -> Result<Response, WebError> {
+    let lookup = app.catalog().recording(id).await?;
+    let recording = resolve(lookup, "recording")?;
+    render(&RecordingPage {
+        chrome,
+        path: format!("/recording/{}", recording.id),
+        can: Abilities::new(viewer.as_ref(), recording.locked),
+        performance_roles: performance_roles(),
+        source_links: recording
+            .sources
+            .iter()
+            .map(|s| s.provider.item_url(&s.external_id))
+            .collect(),
+        recording,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// History
+// ---------------------------------------------------------------------------
+
+#[derive(Template)]
+#[template(path = "history.html")]
+struct HistoryPage {
+    chrome: Chrome,
+    title: String,
+    back: String,
+    edits: Vec<EditView>,
+}
+
+async fn history_page(
+    State(app): State<App>,
+    Viewer(viewer): Viewer,
+    chrome: Chrome,
+    Path((kind, id)): Path<(String, i64)>,
+) -> Result<Response, WebError> {
+    let entity = match kind.as_str() {
+        "artist" => EntityRef::Person(PersonId::from_raw(id)),
+        "work" => EntityRef::Work(WorkId::from_raw(id)),
+        "recording" => EntityRef::Recording(RecordingId::from_raw(id)),
+        _ => return Err(WebError::NotFound),
+    };
+    let can_edit = viewer
+        .as_ref()
+        .is_some_and(|v| v.can(Permission::EditCatalog));
+    let edits = app.catalog().history(entity).await?;
+    render(&HistoryPage {
+        chrome,
+        title: format!("History of {kind} #{id}"),
+        back: entity_path(entity).unwrap_or_else(|| "/".to_owned()),
+        edits: edits
+            .into_iter()
+            .map(|e| EditView::new(e, can_edit))
+            .collect(),
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Search
+// ---------------------------------------------------------------------------
+
+#[derive(Template)]
+#[template(path = "search.html")]
+struct SearchPage {
+    chrome: Chrome,
+    query: String,
+    results: Option<SearchResults>,
+}
+
+#[derive(Deserialize)]
+struct SearchParams {
+    #[serde(default)]
+    q: String,
+}
+
+async fn search_page(
+    State(app): State<App>,
+    chrome: Chrome,
+    Query(params): Query<SearchParams>,
+) -> Result<Response, WebError> {
+    let results = match SearchQuery::parse(&params.q) {
+        Some(query) => Some(app.catalog().search(&query).await?),
+        None => None,
+    };
+    render(&SearchPage {
+        chrome,
+        query: params.q,
+        results,
+    })
+}

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO recording_credits (recording_id, person_id, role, ordinal)\n               SELECT $1, $2, $3, coalesce(max(ordinal) + 1, 0)\n               FROM recording_credits WHERE recording_id = $1\n               ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        {
+          "Custom": {
+            "name": "performance_role",
+            "kind": {
+              "Enum": [
+                "primary",
+                "featured",
+                "soloist",
+                "conductor",
+                "ensemble",
+                "choir"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "78650561c780617f5fba1ac05bffe06abec2d190d8abc849b7c6c3af1fe85cf3"
+}

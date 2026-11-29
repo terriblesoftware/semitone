@@ -1,7 +1,7 @@
 use askama::Template;
 use axum::{
     http::StatusCode,
-    response::{Html, IntoResponse, Response},
+    response::{Html, IntoResponse, Redirect, Response},
 };
 use semitone_app::InternalError;
 
@@ -9,6 +9,9 @@ use semitone_app::InternalError;
 #[derive(Debug)]
 pub(crate) enum WebError {
     NotFound,
+    /// The resource lives elsewhere now (e.g. it was merged); a permanent
+    /// redirect to the given local path.
+    Moved(String),
     Forbidden,
     BadRequest(&'static str),
     /// Something broke that the visitor cannot fix. Logged; never shown.
@@ -43,6 +46,7 @@ struct ErrorPage {
 impl IntoResponse for WebError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
+            Self::Moved(location) => return Redirect::permanent(&location).into_response(),
             Self::NotFound => (StatusCode::NOT_FOUND, "There is nothing here."),
             Self::Forbidden => (StatusCode::FORBIDDEN, "You are not allowed to do that."),
             Self::BadRequest(message) => (StatusCode::BAD_REQUEST, message),

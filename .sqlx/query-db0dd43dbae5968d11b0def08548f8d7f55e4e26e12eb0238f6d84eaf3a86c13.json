@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.person_id, p.name::text AS \"name!\", c.role AS \"role: DbWorkRole\"\n           FROM work_ancestors a\n           JOIN work_credits c ON c.work_id = a.ancestor_id\n           JOIN persons p ON p.id = c.person_id\n           WHERE a.work_id = $1\n           ORDER BY c.role, a.depth, c.ordinal",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "person_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "work_credits",
+            "name": "person_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "role: DbWorkRole",
+        "type_info": {
+          "Custom": {
+            "name": "work_role",
+            "kind": {
+              "Enum": [
+                "composer",
+                "lyricist",
+                "librettist",
+                "arranger"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "work_credits",
+            "name": "role"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "db0dd43dbae5968d11b0def08548f8d7f55e4e26e12eb0238f6d84eaf3a86c13"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE merge_proposals\n           SET status = CASE WHEN $3::bigint IS NULL THEN 'rejected'::proposal_status ELSE 'accepted' END,\n               reviewer_id = $2, edit_id = $3, resolved_at = now()\n           WHERE id = $1 AND status = 'open'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eb453340ae807ad74158561932d95e50c7329ea2dc0187caf0f8557630844351"
+}

@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT mbid, headline AS \"headline: DbHeadline\", parent_id, position, locked\n           FROM works WHERE id = $1 AND merged_into IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mbid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "works",
+            "name": "mbid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "headline: DbHeadline",
+        "type_info": {
+          "Custom": {
+            "name": "headline",
+            "kind": {
+              "Enum": [
+                "composer",
+                "performer"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "works",
+            "name": "headline"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "parent_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "works",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "works",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "locked",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "works",
+            "name": "locked"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "447d88595a557e6ee62045d3cb3004d5f927f1c024835eb312d592c12c47994d"
+}

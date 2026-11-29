@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO recording_credits (recording_id, person_id, role, ordinal)\n           SELECT recording_id, $2, role, ordinal FROM recording_credits WHERE person_id = $1\n           ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f0191f7e457c21a289cbf8aefb63c451de9246fcf4845abfe13b88349dad4d47"
+}

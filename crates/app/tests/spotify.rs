@@ -44,6 +44,7 @@ impl Harness {
                 endpoints: Endpoints::new(base.clone(), base.join("v1/").unwrap()).unwrap(),
                 sealing_key: SealingKey::from_bytes([3; 32]),
             }),
+            musicbrainz: None,
         };
         let app = App::new(Database::from_pool(pool), settings).unwrap();
         let user = app
@@ -306,6 +307,7 @@ async fn known_composers_headline_new_works(pool: PgPool) {
     let mass = catalog::insert_work(
         &pool,
         &Title::parse("Mass in B minor").unwrap(),
+        None,
         Headline::Composer,
     )
     .await
@@ -387,5 +389,75 @@ async fn the_same_isrc_is_the_same_recording(pool: PgPool) {
     assert_eq!(
         profile.top_recordings[0].totals.time,
         ListeningTime::from_secs(40)
+    );
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn movements_from_separate_tracks_gather_under_one_work(pool: PgPool) {
+    let h = Harness::new(pool).await;
+    h.connect(3600).await;
+    let karajan = [
+        ("karajan", "Herbert von Karajan"),
+        ("bpo", "Berliner Philharmoniker"),
+    ];
+    let first = track(
+        "m1",
+        "Symphony No. 5 in C Minor, Op. 67: I. Allegro con brio",
+        60_000,
+        "DEF000000001",
+        &karajan,
+    );
+    let second = track(
+        "m2",
+        "Symphony No. 5 in C Minor, Op. 67: II. Andante con moto",
+        60_000,
+        "DEF000000002",
+        &karajan,
+    );
+
+    let t0 = start();
+    for (item, base) in [(&first, 0), (&second, 100)] {
+        for (step, at) in (0..3).zip([0, 10, 20]) {
+            h.now_playing("access-1", Some(playing(item, step * 10)))
+                .await;
+            h.poll(secs(t0, base + at)).await;
+        }
+        h.now_playing("access-1", None).await;
+        h.poll(secs(t0, base + 30)).await;
+    }
+
+    let profile = h
+        .app
+        .stats()
+        .profile(&h.user, Period::AllTime, Metric::Time)
+        .await
+        .unwrap();
+    // Two recordings, but one work: the symphony, with both movements' time.
+    assert_eq!(profile.top_recordings.len(), 2);
+    let [symphony] = &profile.top_works[..] else {
+        panic!("one work: {:?}", profile.top_works)
+    };
+    assert_eq!(symphony.item.title, "Symphony No. 5 in C Minor, Op. 67");
+    assert_eq!(symphony.totals.time, ListeningTime::from_secs(40));
+
+    let semitone_domain::browse::Lookup::Found(work) =
+        h.app.catalog().work(symphony.item.id).await.unwrap()
+    else {
+        panic!("the symphony exists");
+    };
+    assert_eq!(work.catalog_number.as_deref(), Some("Op. 67"));
+    let movements: Vec<_> = work
+        .movements
+        .iter()
+        .map(|m| {
+            (
+                m.title.as_str(),
+                m.position.map(semitone_domain::catalog::Position::get),
+            )
+        })
+        .collect();
+    assert_eq!(
+        movements,
+        [("Allegro con brio", Some(1)), ("Andante con moto", Some(2))]
     );
 }

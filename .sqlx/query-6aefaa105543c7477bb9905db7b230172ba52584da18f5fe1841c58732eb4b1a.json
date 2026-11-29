@@ -1,0 +1,108 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id, m.entity_kind AS \"kind: DbEntityKind\", m.source_id, m.target_id,\n                  u.username::text AS author, m.reason, m.created_at\n           FROM merge_proposals m LEFT JOIN users u ON u.id = m.author_id\n           WHERE m.status = 'open'\n           ORDER BY m.created_at LIMIT $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "merge_proposals",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind: DbEntityKind",
+        "type_info": {
+          "Custom": {
+            "name": "entity_kind",
+            "kind": {
+              "Enum": [
+                "person",
+                "work",
+                "recording",
+                "release",
+                "source_track"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "merge_proposals",
+            "name": "entity_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "source_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "merge_proposals",
+            "name": "source_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "target_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "merge_proposals",
+            "name": "target_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "author",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "merge_proposals",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "merge_proposals",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null,
+      true,
+      false
+    ]
+  },
+  "hash": "6aefaa105543c7477bb9905db7b230172ba52584da18f5fe1841c58732eb4b1a"
+}

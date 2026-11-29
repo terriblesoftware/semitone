@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO edit_entities (edit_id, entity_kind, entity_id)\n           SELECT $1, * FROM unnest($2::entity_kind[], $3::bigint[])",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        {
+          "Custom": {
+            "name": "entity_kind[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "entity_kind",
+                  "kind": {
+                    "Enum": [
+                      "person",
+                      "work",
+                      "recording",
+                      "release",
+                      "source_track"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ec6b0bf1521cdc25ae3194d5a9fd01eb0720693dce8c697abfd181cf83e27c45"
+}

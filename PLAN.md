@@ -488,13 +488,26 @@ few minutes.
     it needs the same dedup logic).
   - Per-user time zones for dates (M4).
 
-**Milestone 2: Real catalog**
-- MusicBrainz client + enrichment jobs (ISRC → recording → work → composer)
-- Title normalizer + catalog-number parsing
-- Movements, recording groups, detailed credit roles, work_ancestors roll-ups
-- Wiki-style editing for all users, recent changes, history + revert, locks, edit rate limits
-- Editor tools: unmatched queue, merge proposals, merge/split
-- Composer/work/recording pages, search
+**Milestone 2: Real catalog** — done 2026-11-29
+- Work tree: movements under whole works, with a closure table maintained by triggers and
+  cycles refused by the database (`works_no_cycles`). Totals and rankings roll up to the whole
+  work, and movements inherit composers from their ancestors.
+- Ingestion parses classical titles (`Symphony No. 5, Op. 67: I. Allegro`): catalog numbers
+  (BWV/K./Op./Hob./D./RV/…), movement numerals, and edition markers stripped.
+- Wiki-style editing: typed `CatalogEdit`s, each a compare-and-set against the value the editor
+  saw. History is kept with authors, and revert is the inverse edit with the same conflict
+  detection. Locks are editor-only and bind bots too, and new accounts have an edit quota.
+- Merges move every reference and leave redirects. Users propose merges and editors decide.
+- Pages: artist / work / recording with inline edit forms, entity history, recent changes,
+  merge proposals, and trigram search. Profile rankings link into the catalog.
+- MusicBrainz enrichment (opt-in): a durable Postgres job queue with leases and backoff, and
+  a rate-limited client following ISRC → recording → work → composers/parent work. Findings are
+  applied as edits attributed to MusicBrainz. Duplicates become merge proposals, never
+  automatic merges.
+- *Deferred*:
+  - Recording groups ("Karajan / BPO 1963" across movement tracks).
+  - An unmatched-tracks page (the query exists, but ingestion always matches today).
+  - A creation UI for new works and movements (creation exists in the app layer).
 
 **Milestone 3: Imports & more sources**
 - Spotify Extended Streaming History import (+ dedup)

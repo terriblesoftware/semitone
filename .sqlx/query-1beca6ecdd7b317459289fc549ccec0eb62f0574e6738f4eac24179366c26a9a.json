@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE source_tracks SET recording_id = $2 WHERE recording_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1beca6ecdd7b317459289fc549ccec0eb62f0574e6738f4eac24179366c26a9a"
+}

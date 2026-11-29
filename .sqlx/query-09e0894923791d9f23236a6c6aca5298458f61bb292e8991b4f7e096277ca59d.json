@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.ancestor_id, p.title::text AS \"title!\"\n           FROM work_ancestors a JOIN works p ON p.id = a.ancestor_id\n           WHERE a.work_id = $1 AND a.depth > 0\n           ORDER BY a.depth DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ancestor_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "work_ancestors",
+            "name": "ancestor_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "09e0894923791d9f23236a6c6aca5298458f61bb292e8991b4f7e096277ca59d"
+}

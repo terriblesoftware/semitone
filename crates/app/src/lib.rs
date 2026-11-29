@@ -1,7 +1,9 @@
 //! Semitone's application layer.
 //!
 //! Use cases are grouped by area into borrowed services ([`App::accounts`],
-//! [`App::admin`], [`App::spotify`], [`App::stats`]); each method is one use case. Use cases accept
+//! [`App::admin`], [`App::catalog`], [`App::jobs`], [`App::spotify`],
+//! [`App::stats`]); each
+//! method is one use case. Use cases accept
 //! already-parsed domain values (interfaces parse; the application decides),
 //! enforce authorization and cross-entity invariants, and own transaction
 //! boundaries. Every use case has its own error enum naming exactly the ways
@@ -12,20 +14,26 @@ mod accounts;
 mod admin;
 mod catalog;
 mod crypto;
+mod enrich;
 mod entropy;
 mod error;
 mod hasher;
+mod ingest;
+mod jobs;
 mod listening;
 mod spotify;
 mod stats;
 
 use semitone_db::Database;
 use semitone_domain::registration::RegistrationPolicy;
+use semitone_musicbrainz::MusicBrainz;
 
 pub use accounts::{ChangePasswordError, RegisterError, Registration, SignInError};
 pub use admin::{AdminError, StatusChange};
+pub use catalog::{EditError, ProposeMergeError};
 pub use crypto::{InvalidSealingKey, SealingKey};
 pub use error::InternalError;
+pub use semitone_musicbrainz::Contact as MusicBrainzContact;
 pub use semitone_spotify::{
     ClientId as SpotifyClientId, ClientSecret as SpotifyClientSecret, Endpoints as SpotifyEndpoints,
 };
@@ -43,6 +51,17 @@ pub struct Settings {
     pub registration: RegistrationPolicy,
     /// The Spotify integration, if configured.
     pub spotify: Option<SpotifySettings>,
+    /// Catalog enrichment from MusicBrainz, if enabled.
+    pub musicbrainz: Option<MusicBrainzSettings>,
+}
+
+/// How to reach MusicBrainz.
+#[derive(Debug, Clone)]
+pub struct MusicBrainzSettings {
+    /// Where MusicBrainz can reach this instance's operator (their policy).
+    pub contact: MusicBrainzContact,
+    /// A MusicBrainz-compatible service (e.g. a mirror); the public one if unset.
+    pub base: Option<url::Url>,
 }
 
 /// The application: shared, cheaply cloneable state behind every use case.
@@ -52,6 +71,7 @@ pub struct App {
     registration: RegistrationPolicy,
     hasher: PasswordHasher,
     spotify: Option<SpotifyIntegration>,
+    musicbrainz: Option<MusicBrainz>,
 }
 
 impl App {
@@ -61,12 +81,23 @@ impl App {
         let Settings {
             registration,
             spotify,
+            musicbrainz,
         } = settings;
+        let musicbrainz = musicbrainz
+            .map(|mb| match mb.base {
+                Some(base) => MusicBrainz::with_base(&mb.contact, base),
+                None => MusicBrainz::new(&mb.contact),
+            })
+            .transpose()
+            .map_err(|e| {
+                InternalError::Startup(format!("cannot build the MusicBrainz client: {e}"))
+            })?;
         Ok(Self {
             db,
             registration,
             hasher: PasswordHasher::new()?,
             spotify: spotify.map(SpotifyIntegration::new).transpose()?,
+            musicbrainz,
         })
     }
 
@@ -74,6 +105,12 @@ impl App {
     #[must_use]
     pub fn accounts(&self) -> AccountService<'_> {
         AccountService { app: self }
+    }
+
+    /// The shared catalog: browsing, editing, history and merges.
+    #[must_use]
+    pub fn catalog(&self) -> CatalogService<'_> {
+        CatalogService { app: self }
     }
 
     /// Instance administration: users and invites.
@@ -86,6 +123,12 @@ impl App {
     #[must_use]
     pub fn spotify(&self) -> SpotifyService<'_> {
         SpotifyService { app: self }
+    }
+
+    /// Background jobs (e.g. MusicBrainz enrichment).
+    #[must_use]
+    pub fn jobs(&self) -> JobService<'_> {
+        JobService { app: self }
     }
 
     /// Listening statistics.
@@ -120,6 +163,10 @@ services!(
     AccountService,
     /// See [`App::admin`].
     AdminService,
+    /// See [`App::catalog`].
+    CatalogService,
+    /// See [`App::jobs`].
+    JobService,
     /// See [`App::spotify`].
     SpotifyService,
     /// See [`App::stats`].

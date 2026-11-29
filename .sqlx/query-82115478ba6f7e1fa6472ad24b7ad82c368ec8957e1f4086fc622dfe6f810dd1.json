@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH released AS (\n               UPDATE persons SET mbid = NULL WHERE id = $1\n               RETURNING (SELECT mbid FROM persons WHERE id = $1) AS mbid\n           )\n           UPDATE persons SET mbid = coalesce(persons.mbid, released.mbid)\n           FROM released WHERE persons.id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "82115478ba6f7e1fa6472ad24b7ad82c368ec8957e1f4086fc622dfe6f810dd1"
+}

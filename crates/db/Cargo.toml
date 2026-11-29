@@ -8,9 +8,11 @@ license.workspace = true
 
 [dependencies]
 semitone-domain.workspace = true
+serde_json.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 time.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true }

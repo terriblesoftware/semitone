@@ -14,12 +14,16 @@
   <header class="site-header">
     <nav class="nav">
       <a class="brand" href="/">Semitone</a>
+      <form class="nav-search" method="get" action="/search" role="search">
+        <input type="search" name="q" placeholder="Search artists, works, recordings" aria-label="Search" minlength="2">
+      </form>
       <div class="nav-links">
         {%- if let Some(viewer) = chrome.viewer %}
         <a href="/user/{{ viewer.username }}">{{ viewer.username }}</a>
         {%- if viewer.is_admin %}
         <a href="/admin">Admin</a>
         {%- endif %}
+        <a href="/edit/recent">Changes</a>
         <a href="/settings">Settings</a>
         <form method="post" action="/logout" class="inline">
           <button type="submit" class="link">Sign out</button>
@@ -32,6 +36,9 @@
     </nav>
   </header>
   <main class="page">
+    {%- if let Some(flash) = chrome.flash %}
+    <p class="{{ flash.class() }}" role="status">{{ flash.message }}</p>
+    {%- endif %}
     {% block content %}{% endblock %}
   </main>
 </body>

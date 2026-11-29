@@ -6,6 +6,7 @@
 
 use std::{fmt, str::FromStr};
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Where a source track came from.
@@ -28,10 +29,19 @@ impl Provider {
             Self::Spotify => "Spotify",
         }
     }
+
+    /// A public link to an item at this provider, if it has one.
+    #[must_use]
+    pub fn item_url(self, id: &ExternalId) -> Option<String> {
+        match self {
+            Self::Spotify => Some(format!("https://open.spotify.com/track/{id}")),
+        }
+    }
 }
 
 /// Which credit is a work's public face (its "artist").
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Headline {
     /// Shown by composer: *Beethoven — Symphony No. 5*.
     Composer,
@@ -40,7 +50,8 @@ pub enum Headline {
 }
 
 /// A role on a work: someone who wrote it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum WorkRole {
     Composer,
     Lyricist,
@@ -49,7 +60,8 @@ pub enum WorkRole {
 }
 
 /// A role on a recording: someone who performed it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PerformanceRole {
     /// A main credited performer (Spotify's artist list).
     Primary,
@@ -60,6 +72,64 @@ pub enum PerformanceRole {
     Choir,
 }
 
+/// Stable machine names and human labels for the closed sets above.
+macro_rules! named_variants {
+    ($ty:ident { $($variant:ident => ($name:literal, $label:literal)),+ $(,)? }) => {
+        impl $ty {
+            pub const ALL: &'static [Self] = &[$(Self::$variant),+];
+
+            #[must_use]
+            pub const fn as_str(self) -> &'static str {
+                match self { $(Self::$variant => $name),+ }
+            }
+
+            #[must_use]
+            pub const fn label(self) -> &'static str {
+                match self { $(Self::$variant => $label),+ }
+            }
+        }
+
+        impl FromStr for $ty {
+            type Err = UnknownVariant;
+
+            fn from_str(s: &str) -> Result<Self, UnknownVariant> {
+                Self::ALL.iter().copied().find(|v| v.as_str() == s).ok_or(UnknownVariant)
+            }
+        }
+
+        impl fmt::Display for $ty {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(self.label())
+            }
+        }
+    };
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[error("unknown value")]
+pub struct UnknownVariant;
+
+named_variants!(Headline {
+    Composer => ("composer", "Composer"),
+    Performer => ("performer", "Performer"),
+});
+
+named_variants!(WorkRole {
+    Composer => ("composer", "Composer"),
+    Lyricist => ("lyricist", "Lyricist"),
+    Librettist => ("librettist", "Librettist"),
+    Arranger => ("arranger", "Arranger"),
+});
+
+named_variants!(PerformanceRole {
+    Primary => ("primary", "Performer"),
+    Featured => ("featured", "Featured"),
+    Soloist => ("soloist", "Soloist"),
+    Conductor => ("conductor", "Conductor"),
+    Ensemble => ("ensemble", "Ensemble"),
+    Choir => ("choir", "Choir"),
+});
+
 // ---------------------------------------------------------------------------
 // Text values
 // ---------------------------------------------------------------------------
@@ -67,12 +137,27 @@ pub enum PerformanceRole {
 macro_rules! bounded_text {
     ($(#[$meta:meta])* $name:ident, $error:ident, $message:literal, $max:literal) => {
         $(#[$meta])*
-        #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+        #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        #[serde(try_from = "String", into = "String")]
         pub struct $name(String);
 
         #[derive(Debug, Clone, PartialEq, Eq, Error)]
         #[error($message)]
         pub struct $error;
+
+        impl TryFrom<String> for $name {
+            type Error = $error;
+
+            fn try_from(value: String) -> Result<Self, $error> {
+                Self::parse(&value)
+            }
+        }
+
+        impl From<$name> for String {
+            fn from(value: $name) -> Self {
+                value.0
+            }
+        }
 
         impl $name {
             pub const MAX_CHARS: usize = $max;
@@ -109,12 +194,73 @@ bounded_text!(
 );
 
 bounded_text!(
+    /// A catalogue designation identifying a work within a composer's
+    /// output, e.g. `BWV 988`, `Op. 67`, `K. 525`.
+    CatalogNumber,
+    InvalidCatalogNumber,
+    "a catalog number must be 1–64 characters with no control characters",
+    64
+);
+
+bounded_text!(
     /// The name of a person or group.
     PersonName,
     InvalidPersonName,
     "a name must be 1–300 characters with no control characters",
     300
 );
+
+/// Where a movement sits: under which whole work, and at which position.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Placement {
+    pub parent: crate::WorkId,
+    /// 1-based order among the parent's movements.
+    pub position: Position,
+}
+
+/// A 1-based position among siblings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "u16", into = "u16")]
+pub struct Position(u16);
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("a position must be at least 1")]
+pub struct InvalidPosition;
+
+impl Position {
+    pub const FIRST: Self = Self(1);
+
+    pub fn new(position: u16) -> Result<Self, InvalidPosition> {
+        (position >= 1)
+            .then_some(Self(position))
+            .ok_or(InvalidPosition)
+    }
+
+    #[must_use]
+    pub const fn get(self) -> u16 {
+        self.0
+    }
+}
+
+impl TryFrom<u16> for Position {
+    type Error = InvalidPosition;
+
+    fn try_from(value: u16) -> Result<Self, InvalidPosition> {
+        Self::new(value)
+    }
+}
+
+impl From<Position> for u16 {
+    fn from(position: Position) -> Self {
+        position.0
+    }
+}
+
+impl fmt::Display for Position {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
 
 /// A provider's identifier for an item, e.g. a Spotify track id.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -169,6 +315,39 @@ impl ImageUrl {
     }
 }
 
+/// A MusicBrainz identifier (MBID): the UUID of an entity in MusicBrainz.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Mbid(uuid::Uuid);
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("not a valid MusicBrainz identifier")]
+pub struct InvalidMbid;
+
+impl Mbid {
+    pub fn parse(input: &str) -> Result<Self, InvalidMbid> {
+        uuid::Uuid::parse_str(input.trim())
+            .map(Self)
+            .map_err(|_| InvalidMbid)
+    }
+
+    #[must_use]
+    pub const fn from_uuid(uuid: uuid::Uuid) -> Self {
+        Self(uuid)
+    }
+
+    #[must_use]
+    pub const fn as_uuid(self) -> uuid::Uuid {
+        self.0
+    }
+}
+
+impl fmt::Display for Mbid {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.hyphenated().fmt(f)
+    }
+}
+
 /// An International Standard Recording Code, e.g. `GBUM71029604`:
 /// country (2 letters), registrant (3 alphanumerics), year (2 digits),
 /// designation (5 digits). Stored normalised: uppercase, no hyphens.
@@ -218,6 +397,15 @@ impl fmt::Display for Isrc {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn named_variants_round_trip() {
+        for role in PerformanceRole::ALL {
+            assert_eq!(role.as_str().parse(), Ok(*role));
+        }
+        assert_eq!("composer".parse(), Ok(Headline::Composer));
+        assert!("drummer".parse::<WorkRole>().is_err());
+    }
 
     #[test]
     fn titles_are_trimmed_and_bounded() {

@@ -4,9 +4,14 @@ A self-hosted music scrobbler, in the spirit of Last.fm, that tracks **how long 
 listen** (to the millisecond) as well as classic scrobbles. It understands music the way it is
 written: composers, works and their movements, and the many recordings of each.
 
-> **Status:** Milestones 0 and 1 are complete. That covers accounts, invites and administration,
-> plus **Spotify tracking**: exact listening time and scrobbles, now playing, and top
-> artists, works and recordings. See [`PLAN.md`](PLAN.md) for the design and roadmap.
+> **Status:** Milestones 0–2 are complete:
+> - accounts, invites and administration
+> - **Spotify tracking**: exact listening time and scrobbles, now playing, and top artists,
+>   works and recordings
+> - a **shared, wiki-editable catalog**: works with movements, composers vs. performers,
+>   history and revert, merges, search, and optional MusicBrainz enrichment
+>
+> See [`PLAN.md`](PLAN.md) for the design and roadmap.
 
 ## Deploying on NixOS
 
@@ -30,6 +35,7 @@ inputs.semitone.url = "git+https://…/semitone";
       clientId = "…";
       clientSecretFile = "/run/secrets/spotify-client-secret";
     };
+    musicbrainz.enable = true;         # look new tracks up in MusicBrainz (sends ISRCs)
   };
 
   services.caddy.virtualHosts."music.example.org".extraConfig =
@@ -70,6 +76,8 @@ environment variables. Unknown keys are rejected.
 | `secret_key` / `secret_key_file` | | 32 random bytes, base64. Encrypts tokens at rest. Required for Spotify |
 | `spotify_client_id` | | Enables Spotify tracking |
 | `spotify_client_secret` / `spotify_client_secret_file` | | |
+| `musicbrainz_contact` | | Enables MusicBrainz enrichment; a URL or email where MusicBrainz can reach you |
+| `musicbrainz_url` | `https://musicbrainz.org/ws/2/` | A mirror, if you run one |
 
 ## Development
 
@@ -89,7 +97,7 @@ nix flake check      # package build + NixOS VM integration test
 ```
 domain → db → app → web → server
               ▲
-              spotify (typed Web API client)
+              spotify, musicbrainz (typed API clients)
 ```
 
 - **domain**: pure types. Each one upholds its invariants at construction. Includes the

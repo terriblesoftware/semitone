@@ -42,6 +42,11 @@ impl Database {
         &self.pool
     }
 
+    /// A pooled connection, for several reads in a row.
+    pub async fn connection(&self) -> Result<sqlx::pool::PoolConnection<sqlx::Postgres>, DbError> {
+        Ok(self.pool.acquire().await?)
+    }
+
     pub async fn begin(&self) -> Result<Transaction, DbError> {
         Ok(Transaction(self.pool.begin().await?))
     }

@@ -8,15 +8,17 @@ use semitone_domain::{
     account::Role,
     catalog::{Headline, PerformanceRole, Provider, WorkRole},
     connection::ConnectionStatus,
+    edit::{EditSource, EntityKind, ProposalStatus},
 };
 
+/// Variants map to `snake_case` labels; a variant may override its label
+/// with `#[sqlx(rename = "...")]`.
 macro_rules! mirror_enum {
-    ($(#[$meta:meta])* $db:ident = $pg:literal <=> $domain:ident { $($variant:ident),+ $(,)? }) => {
-        $(#[$meta])*
+    ($db:ident = $pg:literal <=> $domain:ident { $($(#[$vmeta:meta])* $variant:ident),+ $(,)? }) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
-        #[sqlx(type_name = $pg, rename_all = "lowercase")]
+        #[sqlx(type_name = $pg, rename_all = "snake_case")]
         pub(crate) enum $db {
-            $($variant),+
+            $($(#[$vmeta])* $variant),+
         }
 
         impl From<$domain> for $db {
@@ -45,3 +47,10 @@ mirror_enum!(DbPerformanceRole = "performance_role" <=> PerformanceRole {
     Primary, Featured, Soloist, Conductor, Ensemble, Choir,
 });
 mirror_enum!(DbConnectionStatus = "connection_status" <=> ConnectionStatus { Active, Revoked });
+mirror_enum!(DbEntityKind = "entity_kind" <=> EntityKind { Person, Work, Recording, Release, SourceTrack });
+mirror_enum!(DbEditSource = "edit_source" <=> EditSource {
+    User,
+    #[sqlx(rename = "musicbrainz")]
+    MusicBrainz,
+});
+mirror_enum!(DbProposalStatus = "proposal_status" <=> ProposalStatus { Open, Accepted, Rejected });

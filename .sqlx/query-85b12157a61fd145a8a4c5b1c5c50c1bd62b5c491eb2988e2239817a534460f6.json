@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE works SET merged_into = $2 WHERE merged_into = $1 OR id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "85b12157a61fd145a8a4c5b1c5c50c1bd62b5c491eb2988e2239817a534460f6"
+}

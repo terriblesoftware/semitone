@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, name::text AS \"name!\" FROM persons\n           WHERE merged_into IS NULL AND (name::text ILIKE $2 OR word_similarity($1, name::text) > 0.45)\n           ORDER BY (name::text ILIKE $2) DESC, word_similarity($1, name::text) DESC, id\n           LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "persons",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "ce842958b0e862bd7de8e9f30af170d30005e9a18f3df4acf335fea8142bcc3b"
+}

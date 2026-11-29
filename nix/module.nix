@@ -124,6 +124,22 @@ in
       };
     };
 
+    musicbrainz = {
+      enable = mkEnableOption ''
+        catalog enrichment from MusicBrainz: newly seen tracks are looked up
+        by ISRC to find their works, movements and composers. Sends track
+        ISRCs to musicbrainz.org (rate-limited to one request per second)
+      '';
+
+      contact = mkOption {
+        type = types.str;
+        default = cfg.publicUrl;
+        defaultText = lib.literalExpression "config.services.semitone.publicUrl";
+        example = "admin@music.example.org";
+        description = "How MusicBrainz can reach this instance's operator (their usage policy requires one).";
+      };
+    };
+
     environmentFile = mkOption {
       type = types.nullOr types.path;
       default = null;
@@ -222,6 +238,7 @@ in
       // optionalAttrs cfg.database.createLocally { SEMITONE_DATABASE_URL = localDatabaseUrl; }
       # `%d` is the unit's credentials directory (see LoadCredential below).
       // optionalAttrs (cfg.secretKeyFile != null) { SEMITONE_SECRET_KEY_FILE = "%d/secret-key"; }
+      // optionalAttrs cfg.musicbrainz.enable { SEMITONE_MUSICBRAINZ_CONTACT = cfg.musicbrainz.contact; }
       // optionalAttrs cfg.spotify.enable {
         SEMITONE_SPOTIFY_CLIENT_ID = cfg.spotify.clientId;
         SEMITONE_SPOTIFY_CLIENT_SECRET_FILE = "%d/spotify-client-secret";

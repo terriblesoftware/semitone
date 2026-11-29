@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id FROM work_ancestors a\n           JOIN recordings r ON r.work_id = a.work_id AND r.merged_into IS NULL\n           LEFT JOIN recording_totals t ON t.recording_id = r.id\n           WHERE a.ancestor_id = $1\n           ORDER BY coalesce(t.played, 0) DESC, r.id\n           LIMIT 200",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "recordings",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "89f808dba033a127c8231d961c22f7ad7bf193e2fbedb3da0b55256c6df52365"
+}

@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE works SET headline = $3 WHERE id = $1 AND headline = $2 AND merged_into IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        {
+          "Custom": {
+            "name": "headline",
+            "kind": {
+              "Enum": [
+                "composer",
+                "performer"
+              ]
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "headline",
+            "kind": {
+              "Enum": [
+                "composer",
+                "performer"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1bdb61c07edac6b82957a1369c430f1a2e452bb4b63f251df871c00690fe6bac"
+}
