@@ -470,6 +470,16 @@ async fn merge_works(
     sqlx::query!("DELETE FROM work_credits WHERE work_id = $1", from)
         .execute(&mut *conn)
         .await?;
+    // Loves follow, keeping the earliest when someone loved both.
+    sqlx::query!(
+        r#"WITH moved AS (DELETE FROM loved_works WHERE work_id = $1 RETURNING user_id, loved_at)
+           INSERT INTO loved_works (user_id, work_id, loved_at) SELECT user_id, $2, loved_at FROM moved
+           ON CONFLICT (user_id, work_id) DO UPDATE SET loved_at = least(loved_works.loved_at, excluded.loved_at)"#,
+        from,
+        into,
+    )
+    .execute(&mut *conn)
+    .await?;
     // Identity the survivor lacks is inherited (the merged row releases it first).
     sqlx::query!(
         r#"WITH released AS (
@@ -521,6 +531,16 @@ async fn merge_recordings(
     sqlx::query!(
         "DELETE FROM recording_credits WHERE recording_id = $1",
         from
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        r#"WITH moved AS (DELETE FROM loved_recordings WHERE recording_id = $1 RETURNING user_id, loved_at)
+           INSERT INTO loved_recordings (user_id, recording_id, loved_at) SELECT user_id, $2, loved_at FROM moved
+           ON CONFLICT (user_id, recording_id) DO UPDATE
+               SET loved_at = least(loved_recordings.loved_at, excluded.loved_at)"#,
+        from,
+        into,
     )
     .execute(&mut *conn)
     .await?;

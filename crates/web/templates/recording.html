@@ -4,7 +4,10 @@
 {% block content %}
 <p class="eyebrow">Recording of <a href="/work/{{ recording.work }}">{{ recording.work_title }}</a>
   {%- if recording.locked %} · <span class="badge">Locked</span>{% endif %}</p>
-<h1>{{ recording.title }}</h1>
+<div class="title-row">
+  <h1>{{ recording.title }}</h1>
+  {%- if let Some(love) = love %}{{ love|safe }}{% endif %}
+</div>
 {%- if !recording.credits.is_empty() %}
 <p class="lede">
   {%- for credit in recording.credits %}{% if !loop.first %}, {% endif %}<a href="/artist/{{ credit.person }}">{{ credit.name }}</a>{% if credit.role.as_str() != "primary" %} ({{ credit.role.label()|lower }}){% endif %}{% endfor %}

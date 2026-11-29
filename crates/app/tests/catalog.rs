@@ -561,3 +561,83 @@ async fn disabled_editors_cannot_edit(pool: PgPool) {
         .await;
     assert!(matches!(result, Err(EditError::Forbidden(_))));
 }
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn loves_are_idempotent_and_follow_merges(pool: PgPool) {
+    use semitone_app::LoveError;
+    use semitone_domain::love::LoveTarget;
+
+    let h = Harness::new(pool).await;
+    let keep = h.work("Für Elise").await;
+    let duplicate = h.work("Fur Elise").await;
+    let kept_recording = h.recording(keep, "Für Elise (Brendel)").await;
+    let dup_recording = h.recording(duplicate, "Fur Elise (Brendel)").await;
+    let loves = h.app.loves();
+
+    for target in [
+        LoveTarget::Work(duplicate),
+        LoveTarget::Recording(dup_recording),
+    ] {
+        loves.love(&h.user, target).await.unwrap();
+        loves.love(&h.user, target).await.unwrap();
+        assert!(loves.is_loved(&h.user, target).await.unwrap());
+        assert!(
+            !loves.is_loved(&h.admin, target).await.unwrap(),
+            "loves are personal"
+        );
+    }
+    // Loved both copies of the recording: after the merge there is one love.
+    loves
+        .love(&h.user, LoveTarget::Recording(kept_recording))
+        .await
+        .unwrap();
+    assert!(matches!(
+        loves
+            .love(&h.user, LoveTarget::Work(WorkId::from_raw(999_999)))
+            .await,
+        Err(LoveError::Unknown)
+    ));
+
+    h.edit(
+        &h.admin,
+        CatalogEdit::Merge(MergeTarget::Works {
+            from: duplicate,
+            into: keep,
+        }),
+    )
+    .await
+    .unwrap();
+    h.edit(
+        &h.admin,
+        CatalogEdit::Merge(MergeTarget::Recordings {
+            from: dup_recording,
+            into: kept_recording,
+        }),
+    )
+    .await
+    .unwrap();
+
+    let loved: Vec<_> = loves
+        .loved_by(&h.user)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|l| l.target)
+        .collect();
+    assert_eq!(loved.len(), 2, "{loved:?}");
+    assert!(loved.contains(&LoveTarget::Work(keep)));
+    assert!(loved.contains(&LoveTarget::Recording(kept_recording)));
+    // Merged entries can no longer be loved.
+    assert!(matches!(
+        loves.love(&h.user, LoveTarget::Work(duplicate)).await,
+        Err(LoveError::Unknown)
+    ));
+
+    loves.unlove(&h.user, LoveTarget::Work(keep)).await.unwrap();
+    assert!(
+        !loves
+            .is_loved(&h.user, LoveTarget::Work(keep))
+            .await
+            .unwrap()
+    );
+}

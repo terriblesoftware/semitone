@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH target AS (SELECT id FROM recordings WHERE id = $2 AND merged_into IS NULL),\n                    loved AS (\n                        INSERT INTO loved_recordings (user_id, recording_id, loved_at)\n                        SELECT $1, id, $3 FROM target\n                        ON CONFLICT DO NOTHING\n                    )\n               SELECT EXISTS (SELECT 1 FROM target) AS \"exists!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6183e599340f26c0c5a9ae626be1c045c88b9cad8e3e55ce059ceffdc0ab9f34"
+}

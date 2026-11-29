@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM loved_recordings WHERE user_id = $1 AND recording_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "af738889223d58348578f173a0f3ad754db6087a810a65dd0a98b9ac5f79f377"
+}

@@ -11,6 +11,7 @@ use semitone_app::{App, ListeningProfile};
 use semitone_domain::{
     account::{Role, User, Username},
     listening::ListeningTime,
+    love::{LoveTarget, Loved},
     stats::{Metric, NowPlaying, Period, RecentListen, Totals},
     time_zone::TimeZoneName,
 };
@@ -45,6 +46,29 @@ struct ProfilePage {
     listening: ListeningView,
     periods: Vec<Choice>,
     metrics: Vec<Choice>,
+    loved: Vec<LovedRow>,
+}
+
+/// A loved recording or work.
+struct LovedRow {
+    href: String,
+    title: String,
+    artists: String,
+    kind: &'static str,
+}
+
+impl LovedRow {
+    fn new(loved: Loved) -> Self {
+        Self {
+            href: format!("/{}/{}", loved.target.kind(), loved.target.id()),
+            kind: match loved.target {
+                LoveTarget::Recording(_) => "Recording",
+                LoveTarget::Work(_) => "Work",
+            },
+            title: loved.title,
+            artists: loved.artists.join(", "),
+        }
+    }
 }
 
 /// The now-playing panel alone, refreshed in place by htmx.
@@ -249,9 +273,10 @@ async fn page(
     }
 
     let (period, metric) = query.selection();
-    let (listening, now) = tokio::try_join!(
+    let (listening, now, loved) = tokio::try_join!(
         app.stats().profile(&user, period, metric),
         app.stats().now_playing(&user),
+        app.loves().loved_by(&user),
     )?;
     let (periods, metrics) = choices(&format!("/user/{}", user.username), period, metric);
 
@@ -262,6 +287,7 @@ async fn page(
         is_own: viewer.as_ref().is_some_and(|v| v.id == user.id),
         profile: ProfileView::new(&user),
         now_playing: NowPlayingPanel::new(&user, now),
+        loved: loved.into_iter().map(LovedRow::new).collect(),
         periods,
         metrics,
     })

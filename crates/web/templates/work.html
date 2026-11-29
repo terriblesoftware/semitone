@@ -8,7 +8,10 @@
 <p class="eyebrow">{% if work.ancestors.is_empty() %}Work{% else %}Movement{% if let Some(position) = work.position %} {{ position }}{% endif %}{% endif %}
   {%- if let Some(number) = work.catalog_number %} · {{ number }}{% endif %}
   {%- if work.locked %} · <span class="badge">Locked</span>{% endif %}</p>
-<h1>{{ work.title }}</h1>
+<div class="title-row">
+  <h1>{{ work.title }}</h1>
+  {%- if let Some(love) = love %}{{ love|safe }}{% endif %}
+</div>
 {%- if !work.credits.is_empty() %}
 <p class="lede">
   {%- for credit in work.credits %}{% if !loop.first %}, {% endif %}<a href="/artist/{{ credit.person }}">{{ credit.name }}</a>{% if credit.role.as_str() != "composer" %} ({{ credit.role.label()|lower }}){% endif %}{% endfor %}

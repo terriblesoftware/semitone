@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT 'recording' AS \"kind!\", r.id AS \"id!\", r.title::text AS \"title!\", l.loved_at AS \"loved_at!\",\n               array(SELECT p.name::text FROM recording_headliners h JOIN persons p ON p.id = h.person_id\n                     WHERE h.recording_id = r.id ORDER BY h.ordinal, p.id) AS \"artists!\"\n        FROM loved_recordings l JOIN recordings r ON r.id = l.recording_id\n        WHERE l.user_id = $1\n        UNION ALL\n        SELECT 'work', w.id, w.title::text, l.loved_at,\n               array(SELECT p.name::text FROM work_credits c JOIN persons p ON p.id = c.person_id\n                     WHERE c.work_id = w.id AND c.role = 'composer' ORDER BY c.ordinal, p.id)\n        FROM loved_works l JOIN works w ON w.id = l.work_id\n        WHERE l.user_id = $1\n        ORDER BY 4 DESC, 1, 2\n        LIMIT $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "loved_at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "artists!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "2fd1da8eceda4cb5a542778a4902a7f5609c41fe8c086c7dd4cc7ffe99a6c70b"
+}

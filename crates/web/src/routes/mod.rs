@@ -8,6 +8,7 @@ mod connections;
 mod curation;
 mod export;
 mod home;
+mod loves;
 mod profile;
 mod ranking;
 mod reports;
@@ -30,6 +31,7 @@ pub(crate) fn router() -> Router<WebState> {
         .merge(export::routes())
         .merge(reports::routes())
         .merge(charts::routes())
+        .merge(loves::routes())
         .merge(admin::routes())
         .merge(assets::routes())
         .merge(crate::api::routes())

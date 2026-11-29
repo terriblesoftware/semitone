@@ -56,6 +56,20 @@
   {% call rankings::ranking("Top recordings", listening.recordings, "No listening in this period.", listening.metric_is_time) %}{% endcall %}
 </div>
 
+{%- if !loved.is_empty() %}
+<section class="card">
+  <h2>Loved</h2>
+  <ul class="history">
+    {%- for entry in loved %}
+    <li>
+      <div><a class="rank-title" href="{{ entry.href }}">{{ entry.title }}</a>
+        <span class="muted">{{ entry.kind }}{% if !entry.artists.is_empty() %} · {{ entry.artists }}{% endif %}</span></div>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+
 <section class="card">
   <h2>Recent listens</h2>
   {%- if listening.recent.is_empty() %}

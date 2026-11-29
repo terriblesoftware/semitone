@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH moved AS (DELETE FROM loved_works WHERE work_id = $1 RETURNING user_id, loved_at)\n           INSERT INTO loved_works (user_id, work_id, loved_at) SELECT user_id, $2, loved_at FROM moved\n           ON CONFLICT (user_id, work_id) DO UPDATE SET loved_at = least(loved_works.loved_at, excluded.loved_at)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f93b7a90c72d7f7343121b49c0f4005cf62d8caa2491d3175a1e25d7a8fd91dc"
+}

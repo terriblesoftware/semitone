@@ -717,6 +717,57 @@ mod catalog_pages {
     }
 
     #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn loving_a_work_with_and_without_htmx(pool: PgPool) {
+        let id = work(&pool, "Goldberg Variations").await;
+        let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+        assert!(
+            !body(browser.get(&format!("/work/{id}")).await)
+                .await
+                .contains("♡ Love"),
+            "signed out"
+        );
+        register(&mut browser, "listener", "").await;
+        assert!(
+            body(browser.get(&format!("/work/{id}")).await)
+                .await
+                .contains("♡ Love")
+        );
+
+        // htmx swaps the toggle in place.
+        let request = browser
+            .request("POST", &format!("/love/work/{id}"))
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header("sec-fetch-site", "same-origin")
+            .header(header::ORIGIN, ORIGIN)
+            .header("hx-request", "true")
+            .body(Body::from("loved=true"))
+            .unwrap();
+        let fragment = body(browser.send(request).await).await;
+        assert!(
+            fragment.contains("♥ Loved") && fragment.contains(r#"value="false""#),
+            "{fragment}"
+        );
+        let profile = body(browser.get("/user/listener").await).await;
+        assert!(profile.contains("Loved") && profile.contains("Goldberg Variations"));
+
+        // Without JavaScript the form redirects back to the work.
+        let plain = browser
+            .post_form(&format!("/love/work/{id}"), &[("loved", "false")])
+            .await;
+        assert_eq!(plain.status(), StatusCode::SEE_OTHER);
+        assert_eq!(plain.headers()[header::LOCATION], format!("/work/{id}"));
+        assert!(
+            body(browser.get(&format!("/work/{id}")).await)
+                .await
+                .contains("♡ Love")
+        );
+        let unknown = browser
+            .post_form("/love/work/999999", &[("loved", "true")])
+            .await;
+        assert_eq!(unknown.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
     async fn search_lists_matches(pool: PgPool) {
         let id = work(&pool, "Symphony No. 5 in C Minor").await;
         let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;

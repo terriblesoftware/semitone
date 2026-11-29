@@ -20,6 +20,7 @@ pub mod invites;
 pub mod jellyfin;
 pub mod jobs;
 pub mod listening;
+pub mod loves;
 pub mod reports;
 pub mod spotify_accounts;
 pub mod stats;

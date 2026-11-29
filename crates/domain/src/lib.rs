@@ -16,6 +16,7 @@ pub mod credentials;
 pub mod edit;
 pub mod invite;
 pub mod listening;
+pub mod love;
 pub mod playback;
 pub mod registration;
 pub mod report;

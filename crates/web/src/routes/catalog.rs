@@ -23,11 +23,13 @@ use semitone_domain::{
     },
     catalog::{Headline, PerformanceRole, WorkRole},
     edit::{EditAuthor, EditRecord, EntityRef},
+    love::LoveTarget,
     stats::Totals,
     time_zone::TimeZoneName,
 };
 use serde::Deserialize;
 
+use super::loves::LoveButton;
 use crate::{
     WebState,
     auth::Viewer,
@@ -217,6 +219,7 @@ struct WorkPage {
     performances: Vec<Performance>,
     /// Whether the viewer is signed in (and so has a "you" column).
     personal: bool,
+    love: Option<LoveButton>,
 }
 
 /// One recording of a work, compared with the others.
@@ -270,7 +273,9 @@ async fn work_page(
         None => HashMap::new(),
     };
     let performances = performances(std::mem::take(&mut work.recordings), &mine);
+    let love = LoveButton::for_viewer(&app, viewer.as_ref(), LoveTarget::Work(work.id)).await?;
     render(&WorkPage {
+        love,
         performances,
         personal: viewer.is_some(),
         chrome,
@@ -297,6 +302,7 @@ struct RecordingPage {
     performance_roles: Vec<Choice>,
     /// Links to each source at its provider.
     source_links: Vec<Option<String>>,
+    love: Option<LoveButton>,
 }
 
 async fn recording_page(
@@ -307,7 +313,10 @@ async fn recording_page(
 ) -> Result<Response, WebError> {
     let lookup = app.catalog().recording(id).await?;
     let recording = resolve(lookup, "recording")?;
+    let love =
+        LoveButton::for_viewer(&app, viewer.as_ref(), LoveTarget::Recording(recording.id)).await?;
     render(&RecordingPage {
+        love,
         chrome,
         path: format!("/recording/{}", recording.id),
         can: Abilities::new(viewer.as_ref(), recording.locked),

@@ -23,6 +23,7 @@ mod ingest;
 mod jellyfin;
 mod jobs;
 mod listening;
+mod loves;
 mod spotify;
 mod stats;
 mod submissions;
@@ -39,6 +40,7 @@ pub use error::InternalError;
 pub use jellyfin::{
     AddJellyfinServerError, JellyfinPoller, JellyfinServerSummary, LinkJellyfinError,
 };
+pub use loves::LoveError;
 pub use semitone_db::api_tokens::ApiTokenSummary;
 pub use semitone_db::imports::ImportSummary;
 pub use semitone_db::jellyfin::JellyfinLink;
@@ -166,6 +168,12 @@ impl App {
         JellyfinService { app: self }
     }
 
+    /// Loved recordings and works.
+    #[must_use]
+    pub fn loves(&self) -> LoveService<'_> {
+        LoveService { app: self }
+    }
+
     /// Background jobs (e.g. MusicBrainz enrichment).
     #[must_use]
     pub fn jobs(&self) -> JobService<'_> {
@@ -210,6 +218,8 @@ services!(
     JellyfinService,
     /// See [`App::jobs`].
     JobService,
+    /// See [`App::loves`].
+    LoveService,
     /// See [`App::submissions`].
     SubmissionService,
     /// See [`App::spotify`].
