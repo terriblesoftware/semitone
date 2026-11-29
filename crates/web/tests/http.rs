@@ -820,6 +820,63 @@ mod catalog_pages {
     }
 
     #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn tagging_a_work(pool: PgPool) {
+        let id = work(&pool, "Moonlight Sonata").await;
+        let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+        let anonymous = body(browser.get(&format!("/work/{id}")).await).await;
+        assert!(anonymous.contains("No tags yet.") && !anonymous.contains(r#"name="kind""#));
+        register(&mut browser, "listener", "").await;
+
+        let htmx = |browser: &Browser, form: &'static str| {
+            browser
+                .request("POST", &format!("/tags/work/{id}"))
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header("sec-fetch-site", "same-origin")
+                .header(header::ORIGIN, ORIGIN)
+                .header("hx-request", "true")
+                .body(Body::from(form))
+                .unwrap()
+        };
+        let request = htmx(&browser, "name=Sonata&kind=form&vote=up");
+        let section = body(browser.send(request).await).await;
+        assert!(
+            section.starts_with(r#"<section class="card" id="tags">"#),
+            "{section}"
+        );
+        assert!(
+            section.contains(r#"<span class="tag-name">sonata</span>"#)
+                && section.contains(r#"aria-pressed="true""#)
+        );
+        let request = htmx(&browser, "name=%3Cb%3E&kind=form&vote=up");
+        assert!(
+            body(browser.send(request).await)
+                .await
+                .contains("A tag is 1–40 letters")
+        );
+
+        // Plain forms work too.
+        let plain = browser
+            .post_form(
+                &format!("/tags/work/{id}"),
+                &[("name", "sonata"), ("vote", "withdraw")],
+            )
+            .await;
+        assert_eq!(plain.status(), StatusCode::SEE_OTHER);
+        assert!(
+            body(browser.get(&format!("/work/{id}")).await)
+                .await
+                .contains("No tags yet.")
+        );
+        let bad = browser
+            .post_form(
+                &format!("/tags/work/{id}"),
+                &[("name", "x"), ("vote", "maybe")],
+            )
+            .await;
+        assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
     async fn search_lists_matches(pool: PgPool) {
         let id = work(&pool, "Symphony No. 5 in C Minor").await;
         let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;

@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tags (name, kind, created_at) VALUES ($1, $2, $3)\n           ON CONFLICT ON CONSTRAINT tags_name_key DO UPDATE SET name = excluded.name\n           RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "tags",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "tag_name",
+            "kind": {
+              "Domain": "Text"
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "tag_kind",
+            "kind": {
+              "Enum": [
+                "form",
+                "instrument",
+                "era",
+                "other"
+              ]
+            }
+          }
+        },
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "83fdb45604cbd2b59b89935e1d676ef91fb7b4a818d19e1a787b9f74d659b6ce"
+}

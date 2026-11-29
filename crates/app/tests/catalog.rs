@@ -641,3 +641,170 @@ async fn loves_are_idempotent_and_follow_merges(pool: PgPool) {
             .unwrap()
     );
 }
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn tags_are_decided_by_votes_and_follow_merges(pool: PgPool) {
+    use semitone_app::{StatusChange, TagError};
+    use semitone_domain::tag::{TagKind, Tagged, Vote};
+
+    let h = Harness::new(pool).await;
+    let third = register(&h.app, "third").await;
+    let keep = h.work("Piano Sonata No. 14").await;
+    let duplicate = h.work("Moonlight Sonata").await;
+    let tags = h.app.tags();
+    let names = |list: Vec<semitone_domain::tag::AppliedTag>| {
+        list.into_iter()
+            .map(|t| (t.name.to_string(), t.score))
+            .collect::<Vec<_>>()
+    };
+
+    tags.vote(
+        &h.user,
+        Tagged::Work(keep),
+        " Sonata ",
+        TagKind::Form,
+        Vote::Up,
+    )
+    .await
+    .unwrap();
+    tags.vote(
+        &h.admin,
+        Tagged::Work(keep),
+        "sonata",
+        TagKind::Other,
+        Vote::Up,
+    )
+    .await
+    .unwrap();
+    tags.vote(
+        &h.user,
+        Tagged::Work(keep),
+        "Romantic",
+        TagKind::Era,
+        Vote::Up,
+    )
+    .await
+    .unwrap();
+    tags.vote(
+        &h.admin,
+        Tagged::Work(keep),
+        "romantic",
+        TagKind::Era,
+        Vote::Down,
+    )
+    .await
+    .unwrap();
+    let applied = tags.on(Tagged::Work(keep), None).await.unwrap();
+    assert_eq!(
+        names(applied.clone()),
+        [("sonata".to_owned(), 2)],
+        "a disputed tag does not apply"
+    );
+    assert_eq!(
+        applied[0].kind,
+        TagKind::Form,
+        "the first vote decided the kind"
+    );
+    // Voters still see the tags they voted on, with their vote.
+    let mine = tags.on(Tagged::Work(keep), Some(&h.admin)).await.unwrap();
+    assert_eq!(
+        mine.iter()
+            .find(|t| t.name.as_str() == "romantic")
+            .unwrap()
+            .mine,
+        Some(Vote::Down)
+    );
+
+    // Changing one's vote replaces it; withdrawing removes it.
+    tags.vote(
+        &h.admin,
+        Tagged::Work(keep),
+        "romantic",
+        TagKind::Era,
+        Vote::Up,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        names(tags.on(Tagged::Work(keep), None).await.unwrap()),
+        [("romantic".to_owned(), 2), ("sonata".to_owned(), 2)]
+    );
+    tags.withdraw(&h.admin, Tagged::Work(keep), "Romantic")
+        .await
+        .unwrap();
+    assert_eq!(
+        names(tags.on(Tagged::Work(keep), None).await.unwrap()),
+        [("sonata".to_owned(), 2), ("romantic".to_owned(), 1)]
+    );
+
+    // Disabled accounts' votes stop counting.
+    tags.vote(&third, Tagged::Work(keep), "spam", TagKind::Other, Vote::Up)
+        .await
+        .unwrap();
+    h.app
+        .admin()
+        .change_status(&h.admin, third.id, StatusChange::Disable)
+        .await
+        .unwrap();
+    assert!(
+        tags.on(Tagged::Work(keep), None)
+            .await
+            .unwrap()
+            .iter()
+            .all(|t| t.name.as_str() != "spam")
+    );
+
+    assert!(matches!(
+        tags.vote(&h.user, Tagged::Work(keep), "<b>", TagKind::Other, Vote::Up)
+            .await,
+        Err(TagError::InvalidName(_))
+    ));
+    assert!(matches!(
+        tags.vote(
+            &h.user,
+            Tagged::Work(WorkId::from_raw(999_999)),
+            "sonata",
+            TagKind::Form,
+            Vote::Up
+        )
+        .await,
+        Err(TagError::Unknown)
+    ));
+
+    // Merging moves votes; where someone voted on both, the survivor's stands.
+    tags.vote(
+        &h.user,
+        Tagged::Work(duplicate),
+        "sonata",
+        TagKind::Form,
+        Vote::Down,
+    )
+    .await
+    .unwrap();
+    tags.vote(
+        &h.user,
+        Tagged::Work(duplicate),
+        "piano",
+        TagKind::Instrument,
+        Vote::Up,
+    )
+    .await
+    .unwrap();
+    h.edit(
+        &h.admin,
+        CatalogEdit::Merge(MergeTarget::Works {
+            from: duplicate,
+            into: keep,
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        names(tags.on(Tagged::Work(keep), None).await.unwrap()),
+        [
+            ("sonata".to_owned(), 2),
+            ("piano".to_owned(), 1),
+            ("romantic".to_owned(), 1)
+        ]
+    );
+}

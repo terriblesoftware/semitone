@@ -304,3 +304,12 @@ button.loved { background: var(--accent-soft); color: var(--accent); border-colo
 
 table.compare th[scope="row"] { font-weight: 500; color: var(--text); font-size: 0.95rem; }
 table.compare td { text-align: right; white-space: nowrap; }
+
+.tag-list { list-style: none; padding: 0; margin: 0 0 1rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.tag { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0.4rem 0.2rem 0.7rem;
+       border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
+.tag-name { font-weight: 500; }
+button.vote { padding: 0 0.35rem; min-height: 0; font-size: 0.75rem; line-height: 1.6; background: none;
+              color: var(--muted); border: 1px solid transparent; border-radius: 999px; }
+button.vote:hover { color: var(--text); border-color: var(--border); }
+button.vote[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }

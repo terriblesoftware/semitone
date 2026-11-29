@@ -10,6 +10,7 @@ use semitone_domain::{
     connection::ConnectionStatus,
     edit::{EditSource, EntityKind, ProposalStatus},
     listening::{ImportStatus, ListenOrigin},
+    tag::TagKind,
 };
 
 /// Variants map to `snake_case` labels; a variant may override its label
@@ -57,4 +58,5 @@ mirror_enum!(DbEditSource = "edit_source" <=> EditSource {
 });
 mirror_enum!(DbProposalStatus = "proposal_status" <=> ProposalStatus { Open, Accepted, Rejected });
 mirror_enum!(DbListenOrigin = "listen_origin" <=> ListenOrigin { Live, HistoryImport, Submitted, GapFill });
+mirror_enum!(DbTagKind = "tag_kind" <=> TagKind { Form, Instrument, Era, Other });
 mirror_enum!(DbImportStatus = "import_status" <=> ImportStatus { Running, Done });

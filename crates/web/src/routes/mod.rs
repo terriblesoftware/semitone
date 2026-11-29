@@ -14,6 +14,7 @@ mod profile;
 mod ranking;
 mod reports;
 mod settings;
+mod tags;
 
 use axum::{Router, extract::State, http::StatusCode, routing::get};
 use semitone_app::App;
@@ -34,6 +35,7 @@ pub(crate) fn router() -> Router<WebState> {
         .merge(charts::routes())
         .merge(loves::routes())
         .merge(people::routes())
+        .merge(tags::routes())
         .merge(admin::routes())
         .merge(assets::routes())
         .merge(crate::api::routes())

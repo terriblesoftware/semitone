@@ -6,6 +6,8 @@
 <h1>{{ person.name }}</h1>
 {% call catalog::totals_stats(person.totals) %}{% endcall %}
 
+{{ tags|safe }}
+
 {%- if can.edit %}
 <details class="inline-edit">
   <summary>Rename</summary>

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM tag_votes v USING tags t\n           WHERE t.id = v.tag_id AND t.name = $1 AND v.user_id = $2\n             AND (v.work_id = $3 OR v.person_id = $4 OR v.recording_id = $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1ff1baeb639838b6a16091f144766fb1cd9a570854f3589e2307590c20b229f1"
+}

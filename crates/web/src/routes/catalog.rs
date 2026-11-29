@@ -25,11 +25,12 @@ use semitone_domain::{
     edit::{EditAuthor, EditRecord, EntityRef},
     love::LoveTarget,
     stats::Totals,
+    tag::Tagged,
     time_zone::TimeZoneName,
 };
 use serde::Deserialize;
 
-use super::loves::LoveButton;
+use super::{loves::LoveButton, tags::TagSection};
 use crate::{
     WebState,
     auth::Viewer,
@@ -181,6 +182,7 @@ struct PersonPage {
     path: String,
     person: PersonDetails,
     can: Abilities,
+    tags: TagSection,
 }
 
 async fn person_page(
@@ -192,7 +194,9 @@ async fn person_page(
     let lookup = app.catalog().person(id).await?;
     let person = resolve(lookup, "artist")?;
     let can = Abilities::new(viewer.as_ref(), person.locked);
+    let tags = TagSection::load(&app, Tagged::Person(person.id), viewer.as_ref()).await?;
     render(&PersonPage {
+        tags,
         chrome,
         path: format!("/artist/{}", person.id),
         person,
@@ -220,6 +224,7 @@ struct WorkPage {
     /// Whether the viewer is signed in (and so has a "you" column).
     personal: bool,
     love: Option<LoveButton>,
+    tags: TagSection,
 }
 
 /// One recording of a work, compared with the others.
@@ -274,7 +279,9 @@ async fn work_page(
     };
     let performances = performances(std::mem::take(&mut work.recordings), &mine);
     let love = LoveButton::for_viewer(&app, viewer.as_ref(), LoveTarget::Work(work.id)).await?;
+    let tags = TagSection::load(&app, Tagged::Work(work.id), viewer.as_ref()).await?;
     render(&WorkPage {
+        tags,
         love,
         performances,
         personal: viewer.is_some(),
@@ -303,6 +310,7 @@ struct RecordingPage {
     /// Links to each source at its provider.
     source_links: Vec<Option<String>>,
     love: Option<LoveButton>,
+    tags: TagSection,
 }
 
 async fn recording_page(
@@ -315,7 +323,9 @@ async fn recording_page(
     let recording = resolve(lookup, "recording")?;
     let love =
         LoveButton::for_viewer(&app, viewer.as_ref(), LoveTarget::Recording(recording.id)).await?;
+    let tags = TagSection::load(&app, Tagged::Recording(recording.id), viewer.as_ref()).await?;
     render(&RecordingPage {
+        tags,
         love,
         chrome,
         path: format!("/recording/{}", recording.id),

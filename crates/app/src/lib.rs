@@ -28,6 +28,7 @@ mod people;
 mod spotify;
 mod stats;
 mod submissions;
+mod tags;
 
 use semitone_db::Database;
 use semitone_domain::registration::RegistrationPolicy;
@@ -56,6 +57,7 @@ pub use spotify::{
 };
 pub use stats::{Charts, ListeningProfile};
 pub use submissions::{Accepted, CreateTokenError, Submission};
+pub use tags::TagError;
 
 use crate::{hasher::PasswordHasher, spotify::SpotifyIntegration};
 
@@ -182,6 +184,12 @@ impl App {
         PeopleService { app: self }
     }
 
+    /// Tags on works, people and recordings, decided by votes.
+    #[must_use]
+    pub fn tags(&self) -> TagService<'_> {
+        TagService { app: self }
+    }
+
     /// Background jobs (e.g. MusicBrainz enrichment).
     #[must_use]
     pub fn jobs(&self) -> JobService<'_> {
@@ -236,4 +244,6 @@ services!(
     SpotifyService,
     /// See [`App::stats`].
     StatsService,
+    /// See [`App::tags`].
+    TagService,
 );

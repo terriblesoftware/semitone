@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT t.name::text AS \"name!\", t.kind AS \"kind!: DbTagKind\",\n               coalesce(sum(v.vote) FILTER (WHERE u.disabled_at IS NULL), 0)::bigint AS \"score!\",\n               max(v.vote) FILTER (WHERE v.user_id = $4) AS mine\n        FROM tag_votes v\n        JOIN tags t ON t.id = v.tag_id\n        JOIN users u ON u.id = v.user_id\n        WHERE v.work_id = $1 OR v.person_id = $2 OR v.recording_id = $3\n        GROUP BY t.id\n        HAVING coalesce(sum(v.vote) FILTER (WHERE u.disabled_at IS NULL), 0) > 0 OR bool_or(v.user_id = $4)\n        ORDER BY 3 DESC, t.name\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind!: DbTagKind",
+        "type_info": {
+          "Custom": {
+            "name": "tag_kind",
+            "kind": {
+              "Enum": [
+                "form",
+                "instrument",
+                "era",
+                "other"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "tags",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "score!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "mine",
+        "type_info": "Int2",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "442db0076c48d98d08fc31408265a8a34c2ba88d7a0129851ff2824646d342a7"
+}

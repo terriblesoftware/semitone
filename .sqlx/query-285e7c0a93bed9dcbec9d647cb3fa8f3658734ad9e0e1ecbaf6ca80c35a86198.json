@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM tag_votes a USING tag_votes b\n           WHERE a.person_id = $1 AND b.person_id = $2 AND a.user_id = b.user_id AND a.tag_id = b.tag_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "285e7c0a93bed9dcbec9d647cb3fa8f3658734ad9e0e1ecbaf6ca80c35a86198"
+}

@@ -496,6 +496,22 @@ async fn merge_works(
     )
     .execute(&mut *conn)
     .await?;
+    // Tag votes follow; where someone voted on both, the survivor's vote stands.
+    sqlx::query!(
+        r#"DELETE FROM tag_votes a USING tag_votes b
+           WHERE a.work_id = $1 AND b.work_id = $2 AND a.user_id = b.user_id AND a.tag_id = b.tag_id"#,
+        from,
+        into,
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "UPDATE tag_votes SET work_id = $2 WHERE work_id = $1",
+        from,
+        into
+    )
+    .execute(&mut *conn)
+    .await?;
     sqlx::query!(
         "UPDATE works SET merged_into = $2 WHERE merged_into = $1 OR id = $1",
         from,
@@ -556,6 +572,22 @@ async fn merge_recordings(
     )
     .execute(&mut *conn)
     .await?;
+    // Tag votes follow; where someone voted on both, the survivor's vote stands.
+    sqlx::query!(
+        r#"DELETE FROM tag_votes a USING tag_votes b
+           WHERE a.recording_id = $1 AND b.recording_id = $2 AND a.user_id = b.user_id AND a.tag_id = b.tag_id"#,
+        from,
+        into,
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "UPDATE tag_votes SET recording_id = $2 WHERE recording_id = $1",
+        from,
+        into
+    )
+    .execute(&mut *conn)
+    .await?;
     sqlx::query!(
         "UPDATE recordings SET merged_into = $2 WHERE merged_into = $1 OR id = $1",
         from,
@@ -612,6 +644,22 @@ async fn merge_persons(
            FROM released WHERE persons.id = $2"#,
         from,
         into,
+    )
+    .execute(&mut *conn)
+    .await?;
+    // Tag votes follow; where someone voted on both, the survivor's vote stands.
+    sqlx::query!(
+        r#"DELETE FROM tag_votes a USING tag_votes b
+           WHERE a.person_id = $1 AND b.person_id = $2 AND a.user_id = b.user_id AND a.tag_id = b.tag_id"#,
+        from,
+        into,
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "UPDATE tag_votes SET person_id = $2 WHERE person_id = $1",
+        from,
+        into
     )
     .execute(&mut *conn)
     .await?;

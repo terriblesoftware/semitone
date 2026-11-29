@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE tag_votes SET recording_id = $2 WHERE recording_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "665e7291e9c6db2a7412f7d770d022d140bd23e149112157b2d0f155413688d2"
+}

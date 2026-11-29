@@ -25,6 +25,7 @@ pub mod loves;
 pub mod reports;
 pub mod spotify_accounts;
 pub mod stats;
+pub mod tags;
 pub mod users;
 
 pub use database::{Database, Lock, Transaction};

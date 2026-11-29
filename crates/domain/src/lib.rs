@@ -22,6 +22,7 @@ pub mod playback;
 pub mod registration;
 pub mod report;
 pub mod stats;
+pub mod tag;
 pub mod time_zone;
 pub mod track_title;
 
