@@ -1,2 +1,2 @@
 # Proper names that appear in docs and are not code.
-doc-valid-idents = ["MusicBrainz", "ListenBrainz", "PostgreSQL", "XChaCha20", "..", ]
+doc-valid-idents = ["MusicBrainz", "ListenBrainz", "PostgreSQL", "XChaCha20", "OpenID", "OpenAPI", "..", ]

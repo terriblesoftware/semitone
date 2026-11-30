@@ -11,6 +11,7 @@ name = "semitone"
 path = "src/main.rs"
 
 [dependencies]
+semitone-oidc.workspace = true
 metrics.workspace = true
 metrics-exporter-prometheus.workspace = true
 anyhow.workspace = true

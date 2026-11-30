@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM external_identities e\n           WHERE e.user_id = $1 AND e.issuer = $2\n             AND (EXISTS (SELECT 1 FROM users u WHERE u.id = $1 AND u.password_hash IS NOT NULL)\n                  OR EXISTS (SELECT 1 FROM external_identities o WHERE o.user_id = $1 AND o.issuer <> $2))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ca7ec212a4b9f6bff36b06596786f75f80f63b0c0fed8703716f7f15f952b67c"
+}

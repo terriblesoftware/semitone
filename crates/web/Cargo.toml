@@ -7,6 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+semitone-oidc.workspace = true
 metrics.workspace = true
 askama.workspace = true
 axum.workspace = true
@@ -18,7 +19,7 @@ serde_json.workspace = true
 serde_urlencoded.workspace = true
 thiserror.workspace = true
 time.workspace = true
-tokio = { workspace = true, features = ["time", "macros"] }
+tokio = { workspace = true, features = ["time", "macros", "sync"] }
 tower.workspace = true
 tower-http.workspace = true
 tower-sessions.workspace = true
@@ -27,6 +28,9 @@ tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+openidconnect.workspace = true
+wiremock.workspace = true
 serde_json.workspace = true
 semitone-db.workspace = true
 sqlx.workspace = true

@@ -15,6 +15,7 @@ mod profile;
 mod ranking;
 mod reports;
 mod settings;
+mod sso;
 mod tags;
 
 use axum::{Router, extract::State, http::StatusCode, routing::get};
@@ -38,6 +39,7 @@ pub(crate) fn router() -> Router<WebState> {
         .merge(loves::routes())
         .merge(people::routes())
         .merge(tags::routes())
+        .merge(sso::routes())
         .merge(admin::routes())
         .merge(assets::routes())
         .merge(crate::api::routes())

@@ -35,6 +35,15 @@ impl Browser {
         registration: RegistrationPolicy,
         spotify: Option<SpotifySettings>,
     ) -> Self {
+        Self::build(pool, registration, spotify, None).await
+    }
+
+    async fn build(
+        pool: PgPool,
+        registration: RegistrationPolicy,
+        spotify: Option<SpotifySettings>,
+        oidc: Option<std::sync::Arc<semitone_web::SingleSignOn>>,
+    ) -> Self {
         let app = App::new(
             Database::from_pool(pool),
             Settings {
@@ -48,6 +57,7 @@ impl Browser {
         .unwrap();
         let config = WebConfig {
             public_url: PublicUrl::parse(ORIGIN).unwrap(),
+            oidc,
         };
         Self {
             router: Web::new(app, config).await.unwrap().router,
@@ -1396,5 +1406,213 @@ mod listenbrainz_api {
         )
         .await;
         assert_eq!(valid["valid"], false);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Signing in with an OpenID provider
+// ---------------------------------------------------------------------------
+
+mod sso {
+    use std::sync::Arc;
+
+    use openidconnect::{
+        Audience, EmptyAdditionalClaims, EndUserUsername, IssuerUrl, JsonWebKeyId, Nonce,
+        PrivateSigningKey as _, StandardClaims, SubjectIdentifier,
+        core::{CoreIdToken, CoreIdTokenClaims, CoreJwsSigningAlgorithm, CoreRsaPrivateSigningKey},
+    };
+    use semitone_oidc::OidcSettings;
+    use semitone_web::SingleSignOn;
+    use url::Url;
+    use wiremock::{
+        Mock, MockServer, ResponseTemplate,
+        matchers::{method, path},
+    };
+
+    use super::*;
+
+    /// A fake OpenID provider that signs in "clara" (subject `sub-1`).
+    async fn provider() -> (MockServer, CoreRsaPrivateSigningKey) {
+        let server = MockServer::start().await;
+        let key = CoreRsaPrivateSigningKey::from_pem(
+            include_str!("../../oidc/tests/test-key.pem"),
+            Some(JsonWebKeyId::new("k1".into())),
+        )
+        .unwrap();
+        let issuer = server.uri();
+        Mock::given(method("GET"))
+            .and(path("/.well-known/openid-configuration"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "issuer": issuer, "authorization_endpoint": format!("{issuer}/authorize"),
+                "token_endpoint": format!("{issuer}/token"), "jwks_uri": format!("{issuer}/jwks"),
+                "response_types_supported": ["code"], "subject_types_supported": ["public"],
+                "id_token_signing_alg_values_supported": ["RS256"] })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/jwks"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({ "keys": [key.as_verification_key()] })),
+            )
+            .mount(&server)
+            .await;
+        (server, key)
+    }
+
+    async fn browser(pool: PgPool, server: &MockServer) -> Browser {
+        let sso = SingleSignOn::new(
+            "TestID".into(),
+            OidcSettings {
+                issuer: Url::parse(&server.uri()).unwrap(),
+                client_id: "semitone".into(),
+                client_secret: "secret".into(),
+                redirect: Url::parse(&format!("{ORIGIN}/login/oidc/callback")).unwrap(),
+            },
+        );
+        Browser::build(pool, RegistrationPolicy::Open, None, Some(Arc::new(sso))).await
+    }
+
+    /// Goes to the provider via `start`, and comes back signed in as `sub-1`.
+    async fn round_trip(
+        browser: &mut Browser,
+        server: &MockServer,
+        key: &CoreRsaPrivateSigningKey,
+        start: Response<Body>,
+    ) -> Response<Body> {
+        assert_eq!(start.status(), StatusCode::SEE_OTHER);
+        let to_provider = Url::parse(start.headers()[header::LOCATION].to_str().unwrap()).unwrap();
+        let param = |name: &str| {
+            to_provider
+                .query_pairs()
+                .find(|(k, _)| k == name)
+                .unwrap()
+                .1
+                .into_owned()
+        };
+        let now = chrono::Utc::now();
+        let claims = CoreIdTokenClaims::new(
+            IssuerUrl::new(server.uri()).unwrap(),
+            vec![Audience::new("semitone".into())],
+            now + chrono::Duration::hours(1),
+            now,
+            StandardClaims::new(SubjectIdentifier::new("sub-1".into()))
+                .set_preferred_username(Some(EndUserUsername::new("clara".into()))),
+            EmptyAdditionalClaims {},
+        )
+        .set_nonce(Some(Nonce::new(param("nonce"))));
+        let id_token = CoreIdToken::new(
+            claims,
+            key,
+            CoreJwsSigningAlgorithm::RsaSsaPkcs1V15Sha256,
+            None,
+            None,
+        )
+        .unwrap();
+        Mock::given(method("POST"))
+            .and(path("/token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "access_token": "a", "token_type": "Bearer", "id_token": id_token.to_string() })))
+            // Each authorization code is redeemed once.
+            .up_to_n_times(1)
+            .mount(server)
+            .await;
+        let callback = format!("/login/oidc/callback?code=c&state={}", param("state"));
+        browser.get(&callback).await
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn signing_in_with_a_provider_creates_and_then_reuses_an_account(pool: PgPool) {
+        let (server, key) = provider().await;
+        let mut browser = browser(pool.clone(), &server).await;
+        let login = body(browser.get("/login").await).await;
+        assert!(login.contains("Sign in with TestID"));
+
+        let start = browser.get("/login/oidc?next=%2Fcharts").await;
+        let back = round_trip(&mut browser, &server, &key, start).await;
+        assert_eq!(back.headers()[header::LOCATION], "/charts");
+        let settings = body(browser.get("/settings").await).await;
+        assert!(
+            settings.contains("You can sign in with TestID.")
+                && settings.contains("Set a password"),
+            "{settings}"
+        );
+        assert!(
+            body(browser.get("/user/clara").await)
+                .await
+                .contains("clara")
+        );
+
+        // Signing in again reaches the same account, not a new one.
+        browser.post_form("/logout", &[]).await;
+        let start = browser.get("/login/oidc").await;
+        let again = round_trip(&mut browser, &server, &key, start).await;
+        assert_eq!(again.headers()[header::LOCATION], "/");
+        assert_eq!(
+            browser.get("/user/clara-2").await.status(),
+            StatusCode::NOT_FOUND
+        );
+        assert!(
+            body(browser.get("/settings").await)
+                .await
+                .contains("You can sign in with TestID.")
+        );
+
+        // The only way to sign in cannot be removed…
+        browser
+            .post_form("/settings/sign-in/unlink", &[("issuer", &server.uri())])
+            .await;
+        assert!(
+            body(browser.get("/settings").await)
+                .await
+                .contains("Set a password first")
+        );
+        // …until there is a password.
+        browser
+            .post_form(
+                "/settings/sign-in/password",
+                &[
+                    ("new_password", "correct horse battery"),
+                    ("confirm_password", "correct horse battery"),
+                ],
+            )
+            .await;
+        browser
+            .post_form("/settings/sign-in/unlink", &[("issuer", &server.uri())])
+            .await;
+        let settings = body(browser.get("/settings").await).await;
+        assert!(
+            settings.contains("Unlinked.") && settings.contains("Change password"),
+            "{settings}"
+        );
+
+        // Without a provider configured, no button is offered.
+        let mut plain = Browser::build(pool, RegistrationPolicy::Open, None, None).await;
+        assert!(
+            !body(plain.get("/login").await)
+                .await
+                .contains("Sign in with")
+        );
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn forged_or_expired_callbacks_are_refused(pool: PgPool) {
+        let (server, _key) = provider().await;
+        let mut browser = browser(pool, &server).await;
+        // No sign-in was started in this session.
+        let response = browser
+            .get("/login/oidc/callback?code=c&state=forged")
+            .await;
+        assert_eq!(response.headers()[header::LOCATION], "/login");
+        assert!(
+            body(browser.get("/login").await)
+                .await
+                .contains("That sign-in has expired")
+        );
+        assert_eq!(
+            browser.get("/settings").await.status(),
+            StatusCode::SEE_OTHER,
+            "not signed in"
+        );
     }
 }

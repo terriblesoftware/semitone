@@ -3,11 +3,11 @@
 use semitone_domain::{
     UserId,
     account::{AccountStatus, DisplayName, EmailAddress, ProfileVisibility, Role, User, Username},
-    credentials::PasswordHash,
+    credentials::{ExternalIdentity, PasswordHash},
     registration::Community,
     time_zone::TimeZoneName,
 };
-use sqlx::PgExecutor;
+use sqlx::{PgConnection, PgExecutor};
 use thiserror::Error;
 use time::OffsetDateTime;
 
@@ -72,7 +72,8 @@ fn decode_hash(phc: String) -> Result<PasswordHash, DbError> {
 pub struct NewUser<'a> {
     pub username: &'a Username,
     pub email: Option<&'a EmailAddress>,
-    pub password_hash: &'a PasswordHash,
+    /// `None` for an account that signs in through an OpenID provider.
+    pub password_hash: Option<&'a PasswordHash>,
     pub role: Role,
 }
 
@@ -100,7 +101,7 @@ pub async fn insert(
         "#,
         new.username.as_str(),
         new.email.map(EmailAddress::as_str),
-        new.password_hash.as_phc(),
+        new.password_hash.map(PasswordHash::as_phc),
         DbRole::from(new.role) as DbRole,
     )
     .fetch_one(executor)
@@ -156,7 +157,7 @@ pub async fn find_by_username(
 pub async fn find_credentials(
     executor: impl PgExecutor<'_>,
     username: &Username,
-) -> Result<Option<(User, PasswordHash)>, DbError> {
+) -> Result<Option<(User, Option<PasswordHash>)>, DbError> {
     let Some(row) = sqlx::query!(
         r#"
         SELECT id, username, email, display_name, role AS "role: DbRole",
@@ -182,7 +183,10 @@ pub async fn find_credentials(
         time_zone: row.time_zone,
         profile_visibility: row.profile_visibility,
     })?;
-    Ok(Some((user, decode_hash(row.password_hash)?)))
+    Ok(Some((
+        user,
+        row.password_hash.map(decode_hash).transpose()?,
+    )))
 }
 
 pub async fn password_hash(
@@ -192,6 +196,7 @@ pub async fn password_hash(
     sqlx::query_scalar!("SELECT password_hash FROM users WHERE id = $1", id.get())
         .fetch_optional(executor)
         .await?
+        .flatten()
         .map(decode_hash)
         .transpose()
 }
@@ -347,4 +352,120 @@ pub async fn update_visibility(
     .execute(executor)
     .await?;
     Ok(result.rows_affected() == 1)
+}
+
+/// Sets a password on an account that has none; `false` if it already has one.
+pub async fn set_first_password(
+    executor: impl PgExecutor<'_>,
+    id: UserId,
+    hash: &PasswordHash,
+) -> Result<bool, DbError> {
+    let result = sqlx::query!(
+        "UPDATE users SET password_hash = $2 WHERE id = $1 AND password_hash IS NULL",
+        id.get(),
+        hash.as_phc(),
+    )
+    .execute(executor)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
+// ---------------------------------------------------------------------------
+// External identities (OpenID Connect)
+// ---------------------------------------------------------------------------
+
+/// The account `identity` signs in to, if any.
+pub async fn find_by_identity(
+    executor: impl PgExecutor<'_>,
+    identity: &ExternalIdentity,
+) -> Result<Option<User>, DbError> {
+    sqlx::query_as!(
+        UserRecord,
+        r#"
+        SELECT u.id, u.username, u.email, u.display_name, u.role AS "role: DbRole",
+               u.disabled_at, u.created_at, u.time_zone, u.profile_visibility AS "profile_visibility: DbProfileVisibility"
+        FROM external_identities e JOIN users u ON u.id = e.user_id
+        WHERE e.issuer = $1 AND e.subject = $2
+        "#,
+        identity.issuer(),
+        identity.subject(),
+    )
+    .fetch_optional(executor)
+    .await?
+    .map(User::try_from)
+    .transpose()
+}
+
+#[derive(Debug, Error)]
+pub enum LinkIdentityError {
+    /// The identity already signs in to another account.
+    #[error("that identity belongs to another account")]
+    LinkedElsewhere,
+    /// This account already has an identity at that provider.
+    #[error("this account is already linked to that provider")]
+    AlreadyLinked,
+    #[error(transparent)]
+    Db(#[from] DbError),
+}
+
+pub async fn link_identity(
+    executor: impl PgExecutor<'_>,
+    user: UserId,
+    identity: &ExternalIdentity,
+) -> Result<(), LinkIdentityError> {
+    sqlx::query!(
+        "INSERT INTO external_identities (issuer, subject, user_id) VALUES ($1, $2, $3)",
+        identity.issuer(),
+        identity.subject(),
+        user.get(),
+    )
+    .execute(executor)
+    .await
+    .map_err(|err| match violated_constraint(&err) {
+        Some("external_identities_pkey") => LinkIdentityError::LinkedElsewhere,
+        Some("external_identities_user_issuer_key") => LinkIdentityError::AlreadyLinked,
+        _ => LinkIdentityError::Db(err.into()),
+    })?;
+    Ok(())
+}
+
+/// The issuers `user` can sign in through.
+pub async fn identities_of(
+    executor: impl PgExecutor<'_>,
+    user: UserId,
+) -> Result<Vec<String>, DbError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT issuer FROM external_identities WHERE user_id = $1 ORDER BY issuer",
+        user.get()
+    )
+    .fetch_all(executor)
+    .await?)
+}
+
+/// Removes `user`'s identity at `issuer`, unless it is their only way to
+/// sign in. Returns whether one was removed.
+pub async fn unlink_identity(
+    executor: impl PgExecutor<'_>,
+    user: UserId,
+    issuer: &str,
+) -> Result<bool, DbError> {
+    let result = sqlx::query!(
+        r#"DELETE FROM external_identities e
+           WHERE e.user_id = $1 AND e.issuer = $2
+             AND (EXISTS (SELECT 1 FROM users u WHERE u.id = $1 AND u.password_hash IS NOT NULL)
+                  OR EXISTS (SELECT 1 FROM external_identities o WHERE o.user_id = $1 AND o.issuer <> $2))"#,
+        user.get(),
+        issuer,
+    )
+    .execute(executor)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
+/// Locks `user`'s row until the transaction ends.
+pub async fn lock(conn: &mut PgConnection, user: UserId) -> Result<(), DbError> {
+    sqlx::query!("SELECT id FROM users WHERE id = $1 FOR UPDATE", user.get())
+        .fetch_optional(conn)
+        .await?;
+    Ok(())
 }

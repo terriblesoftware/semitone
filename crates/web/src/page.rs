@@ -26,6 +26,8 @@ pub(crate) struct Chrome {
     pub(crate) time_zone: TimeZoneName,
     /// Appended to asset URLs so browsers refetch them after an upgrade.
     pub(crate) asset_version: &'static str,
+    /// The OpenID provider's name, when signing in with one is possible.
+    pub(crate) sso: Option<String>,
 }
 
 /// The signed-in visitor, as the navigation bar needs them.
@@ -45,6 +47,7 @@ impl Chrome {
             flash: None,
             time_zone: viewer.map_or_else(TimeZoneName::utc, |user| user.time_zone.clone()),
             asset_version: env!("CARGO_PKG_VERSION"),
+            sso: None,
         }
     }
 }
@@ -55,6 +58,7 @@ impl FromRequestParts<WebState> for Chrome {
     async fn from_request_parts(parts: &mut Parts, state: &WebState) -> Result<Self, WebError> {
         let Viewer(user) = Viewer::from_request_parts(parts, state).await?;
         let mut chrome = Self::for_viewer(user.as_ref());
+        chrome.sso = state.config.oidc.as_ref().map(|sso| sso.label.clone());
         // Only full pages show (and so consume) flash messages.
         if let Some(session) = parts.extensions.get::<Session>() {
             chrome.flash = Flash::take(session).await?;

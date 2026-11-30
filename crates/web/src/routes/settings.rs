@@ -62,6 +62,10 @@ const MAX_UPLOAD_BYTES: usize = 512 * 1024 * 1024;
 struct SettingsPage {
     chrome: Chrome,
     username: String,
+    /// The OpenID providers the account signs in through.
+    identities: Vec<String>,
+    /// Whether the account has a password (else it signs in through a provider).
+    has_password: bool,
     display_name: String,
     time_zone: String,
     /// Suggestions for the time zone field.
@@ -182,6 +186,8 @@ impl SettingsPage {
         Ok(Self {
             chrome,
             username: user.username.to_string(),
+            identities: app.accounts().external_identities(user).await?,
+            has_password: app.accounts().has_password(user).await?,
             display_name: user
                 .display_name
                 .as_ref()

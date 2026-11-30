@@ -51,7 +51,41 @@ pub struct WebConfig {
     /// Determines cookie security, the trusted CSRF origin, and absolute
     /// links (such as invite links).
     pub public_url: PublicUrl,
+    /// Signing in through an OpenID provider, if configured.
+    pub oidc: Option<Arc<SingleSignOn>>,
 }
+
+/// An OpenID provider people can sign in with.
+#[derive(Debug)]
+pub struct SingleSignOn {
+    /// What the sign-in button calls it, e.g. "Authelia".
+    pub label: String,
+    pub settings: semitone_oidc::OidcSettings,
+    /// Discovered on first use (and retried until it works), so a provider
+    /// that is down at startup does not stop Semitone.
+    discovered: tokio::sync::OnceCell<semitone_oidc::Oidc>,
+}
+
+impl SingleSignOn {
+    #[must_use]
+    pub fn new(label: String, settings: semitone_oidc::OidcSettings) -> Self {
+        Self {
+            label,
+            settings,
+            discovered: tokio::sync::OnceCell::new(),
+        }
+    }
+
+    /// The provider, discovering it if needed.
+    pub(crate) async fn provider(&self) -> Result<&semitone_oidc::Oidc, semitone_oidc::OidcError> {
+        self.discovered
+            .get_or_try_init(|| semitone_oidc::Oidc::discover(self.settings.clone()))
+            .await
+    }
+}
+
+/// Where the OpenID provider sends people back.
+pub const OIDC_CALLBACK_PATH: &str = "/login/oidc/callback";
 
 #[derive(Debug, Error)]
 pub enum SetupError {

@@ -29,7 +29,9 @@ async fn named(app: &App, name: &str, zone: &str) -> User {
         .register(Registration {
             username: Username::parse(name).unwrap(),
             email: None,
-            password: NewPassword::new("correct horse battery".into()).unwrap(),
+            credential: semitone_domain::credentials::Credential::Password(
+                NewPassword::new("correct horse battery".into()).unwrap(),
+            ),
             invite: None,
         })
         .await

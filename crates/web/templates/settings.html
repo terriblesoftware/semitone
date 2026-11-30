@@ -181,8 +181,24 @@
   </form>
 </section>
 
-<section class="card">
-  <h2>Password</h2>
+<section class="card" id="sign-in">
+  <h2>Signing in</h2>
+  {%- if let Some(sso) = chrome.sso %}
+  {%- if identities.is_empty() %}
+  <p>You sign in with your password. You can also sign in with {{ sso }}.</p>
+  <form method="post" action="/settings/sign-in/link" class="inline"><button type="submit" class="secondary">Link {{ sso }}</button></form>
+  {%- else %}
+  <p>You can sign in with {{ sso }}{% if has_password %} or your password{% endif %}.</p>
+  {%- for issuer in identities %}
+  <form method="post" action="/settings/sign-in/unlink" class="inline">
+    <input type="hidden" name="issuer" value="{{ issuer }}">
+    <button type="submit" class="secondary small">Unlink {{ sso }}</button>
+  </form>
+  {%- endfor %}
+  {%- endif %}
+  {%- endif %}
+  {%- if has_password %}
+  <h3>Change password</h3>
   <form method="post" action="/settings/password" class="form">
     <input type="text" name="username" value="{{ username }}" autocomplete="username" hidden>
     <label>Current password
@@ -205,5 +221,15 @@
     </label>
     <button type="submit">Change password</button>
   </form>
+  {%- else %}
+  <h3>Set a password</h3>
+  <p class="muted">Your account has no password yet. Set one to sign in without {{ chrome.sso.as_deref().unwrap_or("your provider") }} too.</p>
+  <form method="post" action="/settings/sign-in/password" class="form">
+    <input type="text" name="username" value="{{ username }}" autocomplete="username" hidden>
+    <label>New password <input type="password" name="new_password" autocomplete="new-password" minlength="8" required></label>
+    <label>Confirm <input type="password" name="confirm_password" autocomplete="new-password" required></label>
+    <button type="submit">Set password</button>
+  </form>
+  {%- endif %}
 </section>
 {% endblock %}

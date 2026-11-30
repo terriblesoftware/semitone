@@ -53,6 +53,12 @@
     {%- endmatch %}
     <button type="submit">Create account</button>
   </form>
+  {%- if let Some(sso) = chrome.sso %}
+  <form method="get" action="/login/oidc" class="inline-form sso">
+    {%- if values.invite.is_empty() %}<label>Invite <span class="optional">if needed</span> <input name="invite" autocomplete="off" spellcheck="false"></label>{% else %}<input type="hidden" name="invite" value="{{ values.invite }}">{% endif %}
+    <button type="submit" class="secondary">Register with {{ sso }}</button>
+  </form>
+  {%- endif %}
   {%- endmatch %}
   <p class="muted">Already have an account? <a href="/login">Sign in</a>.</p>
 </section>

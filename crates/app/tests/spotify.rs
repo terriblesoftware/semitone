@@ -53,7 +53,9 @@ impl Harness {
             .register(Registration {
                 username: Username::parse("clara").unwrap(),
                 email: None,
-                password: NewPassword::new("correct horse battery".into()).unwrap(),
+                credential: semitone_domain::credentials::Credential::Password(
+                    NewPassword::new("correct horse battery".into()).unwrap(),
+                ),
                 invite: None,
             })
             .await

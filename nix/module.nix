@@ -142,6 +142,29 @@ in
       };
     };
 
+    oidc = {
+      enable = mkEnableOption "signing in with an OpenID Connect provider (Authelia, Authentik, Keycloak, …)";
+      issuer = mkOption {
+        type = types.str;
+        example = "https://auth.example.org";
+        description = "The provider's issuer URL (where `/.well-known/openid-configuration` lives).";
+      };
+      clientId = mkOption {
+        type = types.str;
+        description = "The client id registered for Semitone at the provider.";
+      };
+      clientSecretFile = mkOption {
+        type = types.path;
+        description = "File containing the client secret. Passed as a systemd credential.";
+      };
+      name = mkOption {
+        type = types.str;
+        default = "single sign-on";
+        example = "Authelia";
+        description = "What the sign-in button calls the provider.";
+      };
+    };
+
     metrics = {
       enable = mkEnableOption "Prometheus metrics at `/metrics` on a separate, private listener";
       listenAddress = mkOption {
@@ -270,6 +293,12 @@ in
       // optionalAttrs (cfg.lastfm.apiKeyFile != null) {
         SEMITONE_LASTFM_API_KEY_FILE = "%d/lastfm-api-key";
       }
+      // optionalAttrs cfg.oidc.enable {
+        SEMITONE_OIDC_ISSUER = cfg.oidc.issuer;
+        SEMITONE_OIDC_CLIENT_ID = cfg.oidc.clientId;
+        SEMITONE_OIDC_CLIENT_SECRET_FILE = "%d/oidc-client-secret";
+        SEMITONE_OIDC_NAME = cfg.oidc.name;
+      }
       // optionalAttrs cfg.metrics.enable {
         SEMITONE_METRICS_BIND = "${cfg.metrics.listenAddress}:${toString cfg.metrics.port}";
       }
@@ -286,7 +315,8 @@ in
         LoadCredential =
           optional (cfg.secretKeyFile != null) "secret-key:${cfg.secretKeyFile}"
           ++ optional cfg.spotify.enable "spotify-client-secret:${cfg.spotify.clientSecretFile}"
-          ++ optional (cfg.lastfm.apiKeyFile != null) "lastfm-api-key:${cfg.lastfm.apiKeyFile}";
+          ++ optional (cfg.lastfm.apiKeyFile != null) "lastfm-api-key:${cfg.lastfm.apiKeyFile}"
+          ++ optional cfg.oidc.enable "oidc-client-secret:${cfg.oidc.clientSecretFile}";
         Restart = "on-failure";
         RestartSec = 5;
 

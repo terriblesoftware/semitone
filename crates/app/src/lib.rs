@@ -37,6 +37,7 @@ use semitone_domain::registration::RegistrationPolicy;
 use semitone_musicbrainz::MusicBrainz;
 
 pub use accounts::{ChangePasswordError, RegisterError, Registration, SignInError};
+pub use accounts::{ExternalProfile, ExternalSignInError, LinkExternalError};
 pub use admin::{AdminError, StatusChange};
 pub use catalog::{EditError, ProposeMergeError};
 pub use crypto::{InvalidSealingKey, SealingKey};

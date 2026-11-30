@@ -32,7 +32,9 @@ fn registration(username: &str, invite: Option<&InviteCode>) -> Registration {
     Registration {
         username: Username::parse(username).unwrap(),
         email: None,
-        password: NewPassword::new(PASSWORD.into()).unwrap(),
+        credential: semitone_domain::credentials::Credential::Password(
+            NewPassword::new(PASSWORD.into()).unwrap(),
+        ),
         invite: invite.cloned(),
     }
 }

@@ -9,7 +9,7 @@ use std::{process::ExitCode, time::Duration};
 use anyhow::Context as _;
 use semitone_app::{App, Settings};
 use semitone_db::Database;
-use semitone_web::{Web, WebConfig};
+use semitone_web::{SingleSignOn, Web, WebConfig};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -76,6 +76,10 @@ async fn run() -> anyhow::Result<()> {
         app,
         WebConfig {
             public_url: config.public_url.clone(),
+            oidc: config
+                .oidc
+                .clone()
+                .map(|(name, settings)| std::sync::Arc::new(SingleSignOn::new(name, settings))),
         },
     )
     .await

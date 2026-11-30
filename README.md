@@ -94,6 +94,8 @@ environment variables. Unknown keys are rejected.
 | `spotify_client_secret` / `spotify_client_secret_file` | | |
 | `musicbrainz_contact` | | Enables MusicBrainz enrichment; a URL or email where MusicBrainz can reach you |
 | `musicbrainz_url` | `https://musicbrainz.org/ws/2/` | A mirror, if you run one |
+| `oidc_issuer`, `oidc_client_id`, `oidc_client_secret` (or `_file`) | | Enables signing in with an OpenID provider; register `<public_url>/login/oidc/callback` as its redirect URI |
+| `oidc_name` | `single sign-on` | What the sign-in button calls the provider |
 | `metrics_bind` | | Serves Prometheus metrics at `/metrics` on this address (keep it private) |
 | `lastfm_api_key` (or `_file`) | | Enables Last.fm history imports and track-length lookups for imports |
 

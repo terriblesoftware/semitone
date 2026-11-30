@@ -42,6 +42,8 @@ pub(crate) struct Config {
     pub(crate) musicbrainz: Option<MusicBrainzSettings>,
     pub(crate) sealing_key: Option<SealingKey>,
     pub(crate) lastfm: Option<LastFmSettings>,
+    /// Signing in through an OpenID provider: its name, and how to reach it.
+    pub(crate) oidc: Option<(String, semitone_oidc::OidcSettings)>,
 }
 
 /// Where Spotify redirects back to after authorization.
@@ -96,6 +98,13 @@ struct RawConfig {
     /// Enables importing Last.fm history (and duration lookups): an API key.
     lastfm_api_key: Option<String>,
     lastfm_api_key_file: Option<PathBuf>,
+    /// Enables signing in with an OpenID provider (issuer URL).
+    oidc_issuer: Option<String>,
+    oidc_client_id: Option<String>,
+    oidc_client_secret: Option<String>,
+    oidc_client_secret_file: Option<PathBuf>,
+    /// What the sign-in button calls the provider.
+    oidc_name: Option<String>,
 }
 
 /// Defaults for every key that has a sensible one. `database_url` has none.
@@ -128,6 +137,12 @@ pub(crate) enum ConfigError {
     MissingDatabaseUrl,
     #[error("`public_url` is invalid: {0}")]
     PublicUrl(#[from] PublicUrlError),
+    #[error(
+        "OpenID sign-in needs `oidc_issuer`, `oidc_client_id` and `oidc_client_secret` (or `oidc_client_secret_file`)"
+    )]
+    IncompleteOidc,
+    #[error("`oidc_issuer` is not a URL: {0}")]
+    InvalidOidcIssuer(String),
     #[error("set either `{0}` or `{0}_file`, not both")]
     AmbiguousSecret(&'static str),
     #[error("cannot read `{name}_file` ({path}): {source}")]
@@ -177,6 +192,18 @@ impl Config {
     fn from_figment(figment: &Figment) -> Result<Self, ConfigError> {
         let raw: RawConfig = figment.extract().map_err(Box::new)?;
         let public_url = PublicUrl::parse(&raw.public_url)?;
+        let oidc_secret = secret(
+            "oidc_client_secret",
+            raw.oidc_client_secret,
+            raw.oidc_client_secret_file.as_deref(),
+        )?;
+        let oidc = oidc_settings(
+            &public_url,
+            raw.oidc_issuer,
+            raw.oidc_client_id,
+            oidc_secret,
+            raw.oidc_name,
+        )?;
         let secret_key = secret("secret_key", raw.secret_key, raw.secret_key_file.as_deref())?;
         let client_secret = secret(
             "spotify_client_secret",
@@ -210,6 +237,7 @@ impl Config {
                 .map(SealingKey::from_base64)
                 .transpose()?,
             musicbrainz: musicbrainz_settings(raw.musicbrainz_contact, raw.musicbrainz_url)?,
+            oidc,
             lastfm: secret(
                 "lastfm_api_key",
                 raw.lastfm_api_key,
@@ -221,6 +249,36 @@ impl Config {
             }),
         })
     }
+}
+
+fn oidc_settings(
+    public_url: &PublicUrl,
+    issuer: Option<String>,
+    client_id: Option<String>,
+    client_secret: Option<String>,
+    name: Option<String>,
+) -> Result<Option<(String, semitone_oidc::OidcSettings)>, ConfigError> {
+    let (issuer, client_id, client_secret) = match (issuer, client_id, client_secret) {
+        (None, None, None) => return Ok(None),
+        (Some(issuer), Some(id), Some(secret)) => (issuer, id, secret),
+        _ => return Err(ConfigError::IncompleteOidc),
+    };
+    let issuer = Url::parse(&issuer).map_err(|_| ConfigError::InvalidOidcIssuer(issuer))?;
+    let redirect = Url::parse(&public_url.absolute(semitone_web::OIDC_CALLBACK_PATH))
+        .map_err(|_| ConfigError::InvalidOidcIssuer(public_url.to_string()))?;
+    let name = name
+        .map(|n| n.trim().to_owned())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "single sign-on".to_owned());
+    Ok(Some((
+        name,
+        semitone_oidc::OidcSettings {
+            issuer,
+            client_id,
+            client_secret,
+            redirect,
+        },
+    )))
 }
 
 fn spotify_settings(
@@ -358,6 +416,29 @@ mod tests {
         assert!(matches!(
             spotify("spotify_client_id = \"abc123\"\nspotify_client_secret = \"s3cret\""),
             Err(ConfigError::MissingSecretKey)
+        ));
+    }
+
+    #[test]
+    fn openid_sign_in_is_optional_but_complete_when_enabled() {
+        assert!(spotify("").unwrap().oidc.is_none());
+        let config = spotify(
+            "oidc_issuer = \"https://auth.example.org\"\noidc_client_id = \"semitone\"\noidc_client_secret = \"s3cret\"\noidc_name = \"Authelia\"",
+        )
+        .unwrap();
+        let (name, settings) = config.oidc.unwrap();
+        assert_eq!(name, "Authelia");
+        assert_eq!(
+            settings.redirect.as_str(),
+            "https://music.example.org/login/oidc/callback"
+        );
+        assert!(matches!(
+            spotify("oidc_issuer = \"https://auth.example.org\""),
+            Err(ConfigError::IncompleteOidc)
+        ));
+        assert!(matches!(
+            spotify("oidc_issuer = \"nope\"\noidc_client_id = \"x\"\noidc_client_secret = \"y\""),
+            Err(ConfigError::InvalidOidcIssuer(_))
         ));
     }
 

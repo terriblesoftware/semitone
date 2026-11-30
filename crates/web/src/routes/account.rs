@@ -198,7 +198,7 @@ async fn register(
             .register(Registration {
                 username,
                 email,
-                password,
+                credential: semitone_domain::credentials::Credential::Password(password),
                 invite,
             })
             .await
@@ -221,6 +221,10 @@ async fn register(
             }
             Err(RegisterError::EmailTaken) => {
                 errors.add("email", "That email address is already in use.");
+            }
+            // Only registrations through a provider carry an identity.
+            Err(RegisterError::IdentityTaken) => {
+                errors.add("form", "That sign-in already belongs to another account.");
             }
             Err(RegisterError::Internal(err)) => return Err(err.into()),
         }

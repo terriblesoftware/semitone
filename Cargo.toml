@@ -24,6 +24,7 @@ semitone-domain = { path = "crates/domain" }
 semitone-db = { path = "crates/db" }
 semitone-jellyfin = { path = "crates/jellyfin" }
 semitone-lastfm = { path = "crates/lastfm" }
+semitone-oidc = { path = "crates/oidc" }
 semitone-musicbrainz = { path = "crates/musicbrainz" }
 semitone-app = { path = "crates/app" }
 semitone-spotify = { path = "crates/spotify" }
@@ -41,6 +42,8 @@ futures-util = "0.3"
 getrandom = "0.4"
 metrics = "0.24"
 metrics-exporter-prometheus = { version = "0.18", default-features = false }
+openidconnect = { version = "4.0", default-features = false }
+http = "1"
 jiff = { version = "1", default-features = false, features = ["std", "tzdb-bundle-always"] }
 phc = "0.6"
 reqwest = { version = "0.13", features = ["json", "form", "query"] }

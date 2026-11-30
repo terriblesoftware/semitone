@@ -154,3 +154,48 @@ mod tests {
         assert!(PasswordHash::parse(phc.into()).is_ok());
     }
 }
+
+/// An account at an OpenID provider: the provider's issuer identifier and
+/// the account's stable subject there, each 1–255 characters.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ExternalIdentity {
+    issuer: String,
+    subject: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("an external identity needs an issuer and a subject of 1–255 characters")]
+pub struct InvalidExternalIdentity;
+
+impl ExternalIdentity {
+    pub fn new(issuer: &str, subject: &str) -> Result<Self, InvalidExternalIdentity> {
+        let fits = |s: &str| (1..=255).contains(&s.chars().count());
+        if fits(issuer) && fits(subject) {
+            Ok(Self {
+                issuer: issuer.to_owned(),
+                subject: subject.to_owned(),
+            })
+        } else {
+            Err(InvalidExternalIdentity)
+        }
+    }
+
+    #[must_use]
+    pub fn issuer(&self) -> &str {
+        &self.issuer
+    }
+
+    #[must_use]
+    pub fn subject(&self) -> &str {
+        &self.subject
+    }
+}
+
+/// How a new account will sign in.
+#[derive(Debug)]
+pub enum Credential {
+    Password(NewPassword),
+    /// An identity at an OpenID provider; the account has no password
+    /// until its owner sets one.
+    External(ExternalIdentity),
+}

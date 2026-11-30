@@ -35,10 +35,10 @@ pub(crate) fn routes() -> Router<WebState> {
 
 const SUBMIT_LISTENS: &str = "/1/submit-listens";
 const VALIDATE_TOKEN: &str = "/1/validate-token";
-/// Where the API's `OpenAPI` document is served.
+/// Where the API's OpenAPI document is served.
 const OPENAPI: &str = "/1/openapi.json";
 
-/// The API's `OpenAPI` 3.1 description, checked against the routes in tests.
+/// The API's OpenAPI 3.1 description, checked against the routes in tests.
 const OPENAPI_DOCUMENT: &str = include_str!("openapi.json");
 
 async fn openapi() -> impl IntoResponse {
