@@ -26,6 +26,19 @@
       <div><span class="rank-title">{{ source.title }}</span>
         <span class="muted">{{ source.provider.label() }}{% if let Some(release) = source.release %} · {{ release }}{% endif %}</span></div>
       {%- if let Some(link) = link %}<a href="{{ link }}" rel="noopener noreferrer">Open</a>{% endif %}
+      {%- if can.edit %}
+      <details class="inline-edit">
+        <summary>Belongs to another recording</summary>
+        <form method="post" action="/catalog/edit" class="inline-form">
+          <input type="hidden" name="op" value="match_source_track">
+          <input type="hidden" name="track" value="{{ source.id }}">
+          <input type="hidden" name="from" value="{{ recording.id }}">
+          <input type="hidden" name="return_to" value="{{ path }}">
+          <label>Recording <input name="to" placeholder="Recording page link or id; blank to unmatch"></label>
+          <button type="submit" class="secondary">Move</button>
+        </form>
+      </details>
+      {%- endif %}
     </li>
     {%- endfor %}
   </ul>

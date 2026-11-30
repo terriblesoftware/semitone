@@ -41,6 +41,7 @@ pub(super) fn routes() -> Router<WebState> {
         .route("/catalog/proposals", post(propose))
         .route("/edit/recent", get(recent_page))
         .route("/edit/merges", get(merges_page))
+        .route("/edit/unmatched", get(unmatched_page))
         .route("/edit/merges/{id}/{decision}", post(decide))
 }
 
@@ -204,6 +205,50 @@ async fn propose(
 // ---------------------------------------------------------------------------
 // Recent changes
 // ---------------------------------------------------------------------------
+
+#[derive(Template)]
+#[template(path = "unmatched.html")]
+struct UnmatchedPage {
+    chrome: Chrome,
+    tracks: Vec<UnmatchedRow>,
+    can_edit: bool,
+}
+
+struct UnmatchedRow {
+    id: i64,
+    title: String,
+    provider: &'static str,
+    seen: String,
+}
+
+/// Provider tracks matched to no recording (an editor unmatched them):
+/// their listens count nowhere until they are matched again.
+async fn unmatched_page(
+    State(app): State<App>,
+    Viewer(viewer): Viewer,
+    chrome: Chrome,
+) -> Result<Response, WebError> {
+    let tracks = app
+        .catalog()
+        .unmatched()
+        .await?
+        .into_iter()
+        .map(|t| UnmatchedRow {
+            id: t.id.get(),
+            title: t.title,
+            provider: t.provider.label(),
+            seen: crate::format::date(t.first_seen_at),
+        })
+        .collect();
+    let can_edit = viewer
+        .as_ref()
+        .is_some_and(|v| v.can(Permission::EditCatalog));
+    render(&UnmatchedPage {
+        chrome,
+        tracks,
+        can_edit,
+    })
+}
 
 #[derive(Template)]
 #[template(path = "recent_changes.html")]

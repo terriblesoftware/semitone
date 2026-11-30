@@ -4,6 +4,6 @@
 {% block content %}
 <h1>Recent changes</h1>
 <p class="muted">Every change to the shared catalog. Anyone signed in can revert an edit; reverting
-   only succeeds if nothing has changed since. See also <a href="/edit/merges">open merge proposals</a>.</p>
+   only succeeds if nothing has changed since. See also <a href="/edit/merges">open merge proposals</a> and <a href="/edit/unmatched">unmatched tracks</a>.</p>
 <section class="card">{% call catalog::edit_list(edits) %}{% endcall %}</section>
 {% endblock %}

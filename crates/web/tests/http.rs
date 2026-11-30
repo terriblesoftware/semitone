@@ -1381,6 +1381,70 @@ mod listenbrainz_api {
     }
 
     #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn tracks_are_unmatched_and_matched_again(pool: PgPool) {
+        let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+        register(&mut browser, "listener", "").await;
+        browser
+            .post_form("/settings/tokens", &[("name", "test")])
+            .await;
+        let settings = body(browser.get("/settings").await).await;
+        let start = settings.find("smt_").unwrap();
+        let token = settings[start..start + 47].to_owned();
+        let listen = json!({ "listen_type": "single", "payload": [{ "listened_at": 1_700_000_000,
+            "track_metadata": { "artist_name": "Glenn Gould", "track_name": "Aria", "additional_info": { "duration_ms": 184_000 } } }] });
+        api(
+            &mut browser,
+            "POST",
+            "/1/submit-listens",
+            Some(&token),
+            listen,
+        )
+        .await;
+
+        let search = body(browser.get("/search?q=Aria").await).await;
+        let at = search.find(r#"href="/recording/"#).unwrap() + r#"href="/recording/"#.len();
+        let recording: String = search[at..]
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
+        let page = body(browser.get(&format!("/recording/{recording}")).await).await;
+        assert!(page.contains("Belongs to another recording"));
+        let at = page.find(r#"name="track" value=""#).unwrap() + r#"name="track" value=""#.len();
+        let track: String = page[at..]
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
+
+        let path = format!("/recording/{recording}");
+        let fields = |from: &str, to: &str| {
+            vec![
+                ("op", "match_source_track".to_owned()),
+                ("track", track.clone()),
+                ("from", from.to_owned()),
+                ("to", to.to_owned()),
+                ("return_to", path.clone()),
+            ]
+        };
+        let unmatch = fields(&recording, "");
+        let pairs: Vec<(&str, &str)> = unmatch.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        browser.post_form("/catalog/edit", &pairs).await;
+        let unmatched = body(browser.get("/edit/unmatched").await).await;
+        assert!(
+            unmatched.contains("Aria") && unmatched.contains(">Match</button>"),
+            "{unmatched}"
+        );
+
+        let rematch = fields("", &recording);
+        let pairs: Vec<(&str, &str)> = rematch.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        browser.post_form("/catalog/edit", &pairs).await;
+        assert!(
+            body(browser.get("/edit/unmatched").await)
+                .await
+                .contains("Every track is matched.")
+        );
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
     async fn requests_without_a_valid_token_are_refused(pool: PgPool) {
         let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
         let body = json!({ "listen_type": "playing_now", "payload": [] });

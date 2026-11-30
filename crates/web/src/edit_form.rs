@@ -11,7 +11,7 @@
 use std::{collections::HashMap, str::FromStr};
 
 use semitone_domain::{
-    PerformanceId, PersonId, RecordingId, WorkId,
+    PerformanceId, PersonId, RecordingId, SourceTrackId, WorkId,
     catalog::{
         CatalogNumber, Headline, PerformanceRole, PersonName, Placement, Position, Title, WorkRole,
     },
@@ -83,6 +83,19 @@ pub(crate) fn parse(fields: &Fields) -> Result<EditForm, Invalid> {
             recording: form.recording("recording")?,
             from: form.performance("from")?,
             to: form.performance("to")?,
+        },
+        "match_source_track" => CatalogEdit::MatchSourceTrack {
+            track: form
+                .text("track")?
+                .parse::<i64>()
+                .map(SourceTrackId::from_raw)
+                .map_err(|_| missing("track"))?,
+            from: form
+                .reference("from", "recording")?
+                .map(RecordingId::from_raw),
+            to: form
+                .reference("to", "recording")?
+                .map(RecordingId::from_raw),
         },
         "move_recording" => CatalogEdit::MoveRecording {
             recording: form.recording("recording")?,
@@ -389,6 +402,24 @@ mod tests {
                 ("position", "zero")
             ]))
             .is_err()
+        );
+    }
+
+    #[test]
+    fn source_tracks_are_matched_by_recording_link() {
+        let fields = fields(&[
+            ("op", "match_source_track"),
+            ("track", "3"),
+            ("from", "8"),
+            ("to", "https://x/recording/9"),
+        ]);
+        assert_eq!(
+            parse(&fields).unwrap().edit,
+            CatalogEdit::MatchSourceTrack {
+                track: SourceTrackId::from_raw(3),
+                from: Some(RecordingId::from_raw(8)),
+                to: Some(RecordingId::from_raw(9))
+            }
         );
     }
 

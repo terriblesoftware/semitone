@@ -1,0 +1,31 @@
+{% extends "layout.html" %}
+{% block title %}Unmatched tracks{% endblock %}
+{% block content %}
+<h1>Unmatched tracks</h1>
+<p class="muted">Provider tracks that belong to no recording, because an editor unmatched them. Their listens
+   count nowhere until they are matched to a recording again.</p>
+<section class="card">
+  {%- if tracks.is_empty() %}
+  <p class="muted">Every track is matched.</p>
+  {%- else %}
+  <ul class="history">
+    {%- for track in tracks %}
+    <li>
+      <div><span class="rank-title">{{ track.title }}</span>
+        <span class="muted">{{ track.provider }} · first seen {{ track.seen }}</span></div>
+      {%- if can_edit %}
+      <form method="post" action="/catalog/edit" class="inline-form">
+        <input type="hidden" name="op" value="match_source_track">
+        <input type="hidden" name="track" value="{{ track.id }}">
+        <input type="hidden" name="from" value="">
+        <input type="hidden" name="return_to" value="/edit/unmatched">
+        <label>Recording <input name="to" placeholder="Recording page link or id" required></label>
+        <button type="submit" class="secondary">Match</button>
+      </form>
+      {%- endif %}
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+</section>
+{% endblock %}
