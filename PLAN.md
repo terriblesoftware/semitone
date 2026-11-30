@@ -483,10 +483,7 @@ few minutes.
 - Profile page: now playing (refreshed by htmx), totals, top artists/works/recordings by period
   with a time/scrobbles ranking, and recent listens.
 - NixOS module: `secretKeyFile`, `spotify.*`, with secrets passed as systemd credentials.
-- *Deferred*:
-  - Filling gaps from `recently-played` after downtime (now in M3, with the importers, because
-    it needs the same dedup logic).
-  - Per-user time zones for dates (M4).
+- *Deferred, since done*: gap filling (M3) and per-user time zones (M4).
 
 **Milestone 2: Real catalog** — done 2026-11-29
 - Work tree: movements under whole works, with a closure table maintained by triggers and
@@ -504,10 +501,8 @@ few minutes.
   a rate-limited client following ISRC → recording → work → composers/parent work. Findings are
   applied as edits attributed to MusicBrainz. Duplicates become merge proposals, never
   automatic merges.
-- *Deferred*:
-  - Recording groups ("Karajan / BPO 1963" across movement tracks).
-  - An unmatched-tracks page (the query exists, but ingestion always matches today).
-  - A creation UI for new works and movements (creation exists in the app layer).
+- *Deferred, since done*: recording groups (performances), the unmatched-tracks page, and
+  creating works and movements in the UI (see "Finishing").
 
 **Milestone 3: Imports & more sources**: done 2026-11-29
 - Every listen records its provenance (`live`, `history_import`, `submitted`, `gap_fill`) and
@@ -526,12 +521,9 @@ few minutes.
   playback engine, for exact time.
 - Ingestion is provider-neutral: every source becomes a `ProviderTrack`.
 - Streaming export of all listens as CSV (RFC 4180, formula-defused) or JSON Lines.
-- *Deferred*:
-  - Last.fm and ListenBrainz history importers.
-  - Finamp offline-history import.
-  - MusicBrainz ids from Jellyfin item metadata.
-  - Verifying the Jellyfin client against a real 10.11 server. The tests use a fake built
-    from the documented auth scheme and the known session shape.
+- *Deferred, since done*: Last.fm, ListenBrainz and Finamp imports, and MusicBrainz ids from
+  Jellyfin (see "Finishing"). The Jellyfin client was checked against Jellyfin's source and
+  API spec; a run against a live server remains for whoever deploys it first.
 
 **Milestone 4: Stats & reports**: done 2026-11-29
 - Per-user IANA time zones, validated against jiff's bundled database. Each user's days,
@@ -544,14 +536,10 @@ few minutes.
 - Instance-wide charts (`/charts`) by period and metric. Disabled accounts are excluded.
 - Work pages compare recordings, with the viewer's own time next to everyone's.
 - Statistics queries take a `Scope` (one user or everyone) and a `TimeWindow`.
-- *Deferred*:
-  - Rollup tables and materialized charts. Measure first: queries are indexed range scans.
-  - Custom date ranges.
-  - Movement completion.
-  - Grouping one performance's movement recordings for comparison. This needs recording
-    groups.
+- *Deferred, since done*: custom date ranges, movement completion, comparing performances,
+  and (once measured) the listening rollup (see "Finishing").
 
-**Milestone 5: Social & polish**: done 2026-11-29 (except the polish items below)
+**Milestone 5: Social & polish**: done 2026-11-29
 - **Nothing is pushed to the user.** No activity feed, notifications, unread counts, infinite
   scroll or recommendation stream. Discovery is something the user starts.
 - Privacy: profiles are public, members-only or private, under one domain rule
@@ -568,13 +556,36 @@ few minutes.
 - Browse (`/browse`): works or artists, filtered by tags (AND), composer, and heard or not yet
   heard. Sorted by title, everyone's listening or yours. The URL holds the whole state.
 - "Who listens" on work and artist pages, limited to profiles the viewer may see.
-- *Remaining polish*:
-  - Finamp offline-history import. This needs research into what Finamp or Jellyfin record
-    offline.
-  - OIDC login.
-  - Prometheus metrics.
-  - OpenAPI docs.
-  - Pre-computed totals for browsing large catalogs.
+
+**Finishing**: done 2026-11-30. Everything deferred above:
+- Create works and movements from the UI. A movement is two edits (creation, placement)
+  applied atomically.
+- Performances group a work's movement recordings:
+  - albums are grouped automatically on ingest
+  - wiki-edited, revertible and lockable
+  - Postgres enforces that a recording joins only a performance of its own work
+  - work pages compare performances and show movement completion
+- Custom date ranges (`DateRange`, `Span`) for profiles and charts.
+- History imports:
+  - ListenBrainz exports (a ZIP of JSON Lines)
+  - Last.fm (`user.getRecentTracks`, durations from `track.getInfo`)
+  - Finamp's offline listen log (verified from its source), matched through Jellyfin items
+- Provider-named MusicBrainz recordings (Jellyfin `MusicBrainzRecording`, submissions) speed up
+  ingest and enrichment.
+- Prometheus metrics on a private listener, and an OpenAPI 3.1 document for the submission
+  API, tested against the router.
+- OpenID Connect sign-in:
+  - PKCE, state and nonce, with full ID-token validation
+  - passwordless accounts, and linking and unlinking providers
+  - the last way to sign in can never be removed
+- Unmatched provider tracks can be listed and rematched, and wrong matches fixed.
+- Performance, measured at a million listens:
+  - a trigger-maintained `source_track_totals` rollup, which respects privacy
+  - per-recording pre-aggregation for rankings
+  - per-entity index walks for totals
+  - set-based browse filters
+  
+  Every page stays under about 0.3 s; work pages went from 1 s to 10 ms.
 
 ---
 

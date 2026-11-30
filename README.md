@@ -21,6 +21,9 @@ written: composers, works and their movements, and the many recordings of each.
 >     streaks and discoveries
 >   - instance-wide charts
 >   - comparing a work's recordings
+> - **performances**: compare whole renditions of a work, and see which movements you've heard
+> - **imports** from Spotify, ListenBrainz, Last.fm and Finamp's offline log
+> - **OpenID Connect** sign-in, **Prometheus** metrics, and an **OpenAPI** description of the submission API
 > - **people and discovery, without feeds**:
 >   - public, members-only or private profiles
 >   - loves and voted tags
