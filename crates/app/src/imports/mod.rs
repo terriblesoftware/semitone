@@ -10,15 +10,25 @@
 //! catalog (a known track's duration) or from Last.fm, and a play whose
 //! duration stays unknown is skipped and counted.
 
+mod finamp;
 mod listenbrainz;
 
 use std::collections::HashMap;
 
-use semitone_db::imports::{self, ImportSummary};
+use semitone_db::{
+    catalog,
+    imports::{self, ImportSummary},
+    jellyfin,
+    listening::{NewListen, Recorded},
+};
 use semitone_domain::{
     ImportId,
     account::User,
-    listening::{ImportSource, ImportStatus, ImportedPlay, ListenOrigin, ListeningTime},
+    catalog::Provider,
+    listening::{
+        ImportSource, ImportStatus, ImportedPlay, ListenOrigin, ListeningTime, PlayMoment,
+        ScrobbleRule, Verdict,
+    },
 };
 use semitone_lastfm::{LastFmError, Scrobble};
 use thiserror::Error;
@@ -93,6 +103,28 @@ impl ImportService<'_> {
         Ok(import)
     }
 
+    /// Stages the plays in Finamp offline listen logs (`listens.json`) and
+    /// starts importing them in the background.
+    pub async fn finamp(self, user: &User, files: &[Vec<u8>]) -> Result<ImportId, PlayImportError> {
+        let mut plays = Vec::new();
+        for file in files {
+            plays.extend(finamp::parse(file)?);
+            if plays.len() > MAX_PLAYS {
+                return Err(PlayImportError::TooLarge);
+            }
+        }
+        if plays.is_empty() {
+            return Err(PlayImportError::Empty);
+        }
+        let mut tx = self.app.db.begin().await?;
+        let import =
+            imports::create_plays(&mut tx, user.id, ImportSource::Finamp, None, &plays).await?;
+        tx.commit().await?;
+        self.app.enqueue(Job::ImportPlays { import }).await?;
+        tracing::info!(user = %user.id, %import, plays = plays.len(), "Finamp import started");
+        Ok(import)
+    }
+
     /// Whether Last.fm imports are available.
     #[must_use]
     pub fn lastfm_enabled(self) -> bool {
@@ -138,7 +170,9 @@ impl ImportService<'_> {
 
 fn play(scrobble: Scrobble) -> ImportedPlay {
     ImportedPlay {
-        started_at: scrobble.at,
+        played_at: scrobble.at,
+        at: PlayMoment::Start,
+        jellyfin_item: None,
         artist: scrobble.artist,
         title: scrobble.title,
         release: scrobble.album,
@@ -185,11 +219,23 @@ impl App {
         };
         // Durations looked up in this batch, by (artist, title).
         let mut looked_up: HashMap<(String, String), Option<ListeningTime>> = HashMap::new();
+        let jellyfin = jellyfin::link_for_user(db, user.id)
+            .await?
+            .map(|link| link.server);
         for entry in staged {
+            // A play of a Jellyfin item the catalog knows (from live
+            // tracking) is the very same track, with its exact length.
+            if let Some(imported) = self
+                .import_jellyfin_play(&user, jellyfin, &entry.play)
+                .await?
+            {
+                imports::settle_play(db, entry.id, imported).await?;
+                continue;
+            }
             let imported = match self.play_duration(&entry.play, &mut looked_up).await? {
                 Some(duration) => {
                     let submission = Submission {
-                        started_at: entry.play.started_at,
+                        started_at: entry.play.started_at(duration),
                         artist: entry.play.artist,
                         title: entry.play.title,
                         release: entry.play.release,
@@ -206,6 +252,50 @@ impl App {
             imports::settle_play(db, entry.id, imported).await?;
         }
         Ok(Progress::More)
+    }
+
+    /// Records a play through its Jellyfin item, if the uploader has linked
+    /// that server and the catalog knows the item. `None` when it does not
+    /// apply, else whether a listen was recorded.
+    async fn import_jellyfin_play(
+        &self,
+        user: &User,
+        server: Option<semitone_domain::JellyfinServerId>,
+        play: &ImportedPlay,
+    ) -> Result<Option<bool>, InternalError> {
+        let (Some(server), Some(item)) = (server, &play.jellyfin_item) else {
+            return Ok(None);
+        };
+        let id = crate::jellyfin::scoped(server, "item", item.as_str());
+        let Some(track) =
+            catalog::find_source_track(self.db.pool(), Provider::Jellyfin, &id).await?
+        else {
+            return Ok(None);
+        };
+        let Verdict::Listen { scrobbled } =
+            ScrobbleRule::DEFAULT.judge(track.duration, track.duration)
+        else {
+            return Ok(Some(false));
+        };
+        let started_at = play.started_at(track.duration);
+        let listen = NewListen {
+            user: user.id,
+            source_track: track.id,
+            provider: Provider::Jellyfin,
+            started_at,
+            ended_at: started_at + track.duration.as_elapsed(),
+            played: track.duration,
+            track_duration: track.duration,
+            scrobbled,
+            origin: ListenOrigin::HistoryImport,
+            // Finamp does not say how much was played: assumed complete.
+            estimated: true,
+        };
+        let mut conn = self.db.connection().await?;
+        Ok(Some(matches!(
+            crate::listening::record_listen(&mut conn, &listen).await?,
+            Recorded::Inserted(_)
+        )))
     }
 
     /// A play's duration: its own, a known track's, or Last.fm's.

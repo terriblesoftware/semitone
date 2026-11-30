@@ -297,7 +297,7 @@ impl JellyfinPoller {
 
 /// Jellyfin ids are only unique per server, so every id is scoped to it.
 /// Ids are hex; anything else (or a bare name) goes through a digest.
-fn scoped(server: JellyfinServerId, kind: &str, id: &str) -> ExternalId {
+pub(crate) fn scoped(server: JellyfinServerId, kind: &str, id: &str) -> ExternalId {
     ExternalId::parse(&format!("{server}:{kind}:{id}"))
         .unwrap_or_else(|_| derived_id(&format!("{server}:{kind}"), &[id]))
 }

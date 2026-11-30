@@ -65,5 +65,6 @@ mirror_enum!(DbImportSource = "import_source" <=> ImportSource {
     ListenBrainz,
     #[sqlx(rename = "lastfm")]
     LastFm,
+    Finamp,
 });
 mirror_enum!(DbImportStatus = "import_status" <=> ImportStatus { Running, Done });

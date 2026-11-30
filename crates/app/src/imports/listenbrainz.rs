@@ -11,7 +11,7 @@ use std::io::{Cursor, Read as _};
 
 use semitone_domain::{
     catalog::{Mbid, PersonName, Title},
-    listening::{ImportedPlay, ListeningTime},
+    listening::{ImportedPlay, ListeningTime, PlayMoment},
 };
 use serde::Deserialize;
 use thiserror::Error;
@@ -113,7 +113,9 @@ impl Listen {
             .or(meta.mbid_mapping.and_then(|m| m.recording_mbid))
             .and_then(|m| Mbid::parse(&m).ok());
         Some(ImportedPlay {
-            started_at: OffsetDateTime::from_unix_timestamp(self.listened_at).ok()?,
+            played_at: OffsetDateTime::from_unix_timestamp(self.listened_at).ok()?,
+            at: PlayMoment::Start,
+            jellyfin_item: None,
             artist: PersonName::parse(&meta.artist_name).ok()?,
             title: Title::parse(&meta.track_name).ok()?,
             release: meta.release_name.and_then(|r| Title::parse(&r).ok()),

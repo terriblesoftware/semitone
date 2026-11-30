@@ -207,3 +207,78 @@ async fn servers_need_a_sealing_key(pool: PgPool) {
         Err(AddJellyfinServerError::NoSealingKey)
     ));
 }
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn finamp_offline_listens_match_the_jellyfin_items_they_name(pool: PgPool) {
+    let h = Harness::new(pool).await;
+    h.sessions(json!([])).await;
+    let jellyfin = h.app.jellyfin();
+    let server = jellyfin
+        .add_server(&h.admin, "Home", &h.jellyfin.uri(), "admin-key")
+        .await
+        .unwrap();
+    Mock::given(method("POST"))
+        .and(path("/Users/AuthenticateByName"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "User": { "Id": "jf-clara", "Name": "clara" } })),
+        )
+        .mount(&h.jellyfin)
+        .await;
+    jellyfin.link(&h.user, server, "clara", "pw").await.unwrap();
+    // Live tracking has seen the Aria (120 s) once.
+    let poller = jellyfin.poller().unwrap();
+    let t0 = OffsetDateTime::now_utc() - Duration::days(1);
+    for (at, position) in [(0, 0), (30, 30)] {
+        h.sessions(json!([finamp("jf-clara", position, false)]))
+            .await;
+        poller.poll(t0 + Duration::seconds(at)).await.unwrap();
+    }
+    h.sessions(json!([])).await;
+    poller.poll(t0 + Duration::seconds(35)).await.unwrap();
+
+    // Later, offline: Finamp logged two plays, one of a track Semitone
+    // has never seen and cannot time.
+    let stopped = (t0 + Duration::hours(2)).unix_timestamp();
+    let log = format!(
+        "{}\n{}\n",
+        json!({ "timestamp": stopped, "item_id": "aria", "title": "Aria", "artist": "Glenn Gould",
+                "album": "Goldberg Variations", "track_mbid": null, "user_id": "jf-clara", "device": {} }),
+        json!({ "timestamp": stopped + 600, "item_id": "unknown", "title": "Unheard", "artist": "Nobody",
+                "album": null, "track_mbid": null, "user_id": "jf-clara", "device": {} })
+    );
+    let import = h
+        .app
+        .imports()
+        .finamp(&h.user, &[log.into_bytes()])
+        .await
+        .unwrap();
+    while h
+        .app
+        .jobs()
+        .run_next(OffsetDateTime::now_utc())
+        .await
+        .unwrap()
+    {}
+
+    let summary = h
+        .app
+        .imports()
+        .all(&h.user)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|i| i.id == import)
+        .unwrap();
+    assert_eq!((summary.imported, summary.skipped), (1, 1));
+    let profile = h
+        .app
+        .stats()
+        .profile(&h.user, Period::AllTime, Metric::Time)
+        .await
+        .unwrap();
+    // 30 s live, plus the full 120 s offline play, ending when Finamp said.
+    assert_eq!(profile.lifetime.time, ListeningTime::from_secs(150));
+    let offline = &profile.recent[0];
+    assert_eq!(offline.started_at.unix_timestamp(), stopped - 120);
+}

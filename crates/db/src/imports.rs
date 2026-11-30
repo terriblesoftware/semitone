@@ -4,7 +4,7 @@ use semitone_domain::{
     ImportId, UserId,
     catalog::{ExternalId, Provider},
     catalog::{Mbid, PersonName, Title},
-    listening::{ImportSource, ImportStatus, ImportedPlay, ListeningTime},
+    listening::{ImportSource, ImportStatus, ImportedPlay, ListeningTime, PlayMoment},
 };
 use sqlx::{PgConnection, PgExecutor};
 use time::OffsetDateTime;
@@ -210,7 +210,12 @@ pub async fn stage_plays(
     plays: &[ImportedPlay],
     next_page: Option<u32>,
 ) -> Result<(), DbError> {
-    let started: Vec<OffsetDateTime> = plays.iter().map(|p| p.started_at).collect();
+    let played: Vec<OffsetDateTime> = plays.iter().map(|p| p.played_at).collect();
+    let at_end: Vec<bool> = plays.iter().map(|p| p.at == PlayMoment::End).collect();
+    let items: Vec<Option<&str>> = plays
+        .iter()
+        .map(|p| p.jellyfin_item.as_ref().map(ExternalId::as_str))
+        .collect();
     let artists: Vec<&str> = plays.iter().map(|p| p.artist.as_str()).collect();
     let titles: Vec<&str> = plays.iter().map(|p| p.title.as_str()).collect();
     let releases: Vec<Option<&str>> = plays
@@ -224,22 +229,26 @@ pub async fn stage_plays(
         .collect();
     sqlx::query!(
         r#"WITH staged AS (
-               INSERT INTO history_import_plays (import_id, started_at, artist, title, release, duration, recording_mbid)
-               SELECT $1, t.started_at, t.artist, t.title, t.release, t.duration, t.recording
-               FROM unnest($2::timestamptz[], $3::text[], $4::text[], $5::text[], $6::bigint[], $7::uuid[])
-                    AS t (started_at, artist, title, release, duration, recording)
+               INSERT INTO history_import_plays
+                   (import_id, played_at, artist, title, release, duration, recording_mbid, anchored_at_end, jellyfin_item)
+               SELECT $1, t.played_at, t.artist, t.title, t.release, t.duration, t.recording, t.at_end, t.item
+               FROM unnest($2::timestamptz[], $3::text[], $4::text[], $5::text[], $6::bigint[], $7::uuid[],
+                           $9::bool[], $10::text[])
+                    AS t (played_at, artist, title, release, duration, recording, at_end, item)
                RETURNING 1
            )
            UPDATE history_imports SET entries = entries + (SELECT count(*) FROM staged)::int, next_page = $8
            WHERE id = $1"#,
         import.get(),
-        &started,
+        &played,
         &artists as &[&str],
         &titles as &[&str],
         &releases as &[Option<&str>],
         &durations as &[Option<i64>],
         &recordings as &[Option<uuid::Uuid>],
         next_page.and_then(|p| i32::try_from(p).ok()),
+        &at_end,
+        &items as &[Option<&str>],
     )
     .execute(executor)
     .await?;
@@ -274,9 +283,9 @@ pub async fn next_plays(
     limit: i64,
 ) -> Result<Vec<StagedPlay>, DbError> {
     sqlx::query!(
-        r#"SELECT id, started_at, artist::text AS "artist!", title::text AS "title!", release::text AS release,
-                  duration, recording_mbid
-           FROM history_import_plays WHERE import_id = $1 ORDER BY started_at, id LIMIT $2"#,
+        r#"SELECT id, played_at, artist::text AS "artist!", title::text AS "title!", release::text AS release,
+                  duration, recording_mbid, anchored_at_end, jellyfin_item::text AS jellyfin_item
+           FROM history_import_plays WHERE import_id = $1 ORDER BY played_at, id LIMIT $2"#,
         import.get(),
         limit,
     )
@@ -287,7 +296,9 @@ pub async fn next_plays(
         Ok(StagedPlay {
             id: r.id,
             play: ImportedPlay {
-                started_at: r.started_at,
+                played_at: r.played_at,
+                at: if r.anchored_at_end { PlayMoment::End } else { PlayMoment::Start },
+                jellyfin_item: r.jellyfin_item.as_deref().map(ExternalId::parse).transpose().map_err(DbError::corrupt("import_play.jellyfin_item"))?,
                 artist: PersonName::parse(&r.artist).map_err(DbError::corrupt("import_play.artist"))?,
                 title: Title::parse(&r.title).map_err(DbError::corrupt("import_play.title"))?,
                 release: r.release.as_deref().map(Title::parse).transpose().map_err(DbError::corrupt("import_play.release"))?,

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, started_at, artist::text AS \"artist!\", title::text AS \"title!\", release::text AS release,\n                  duration, recording_mbid\n           FROM history_import_plays WHERE import_id = $1 ORDER BY started_at, id LIMIT $2",
+  "query": "SELECT id, played_at, artist::text AS \"artist!\", title::text AS \"title!\", release::text AS release,\n                  duration, recording_mbid, anchored_at_end, jellyfin_item::text AS jellyfin_item\n           FROM history_import_plays WHERE import_id = $1 ORDER BY played_at, id LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -16,12 +16,12 @@
       },
       {
         "ordinal": 1,
-        "name": "started_at",
+        "name": "played_at",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
             "table": "history_import_plays",
-            "name": "started_at"
+            "name": "played_at"
           }
         }
       },
@@ -64,6 +64,23 @@
             "name": "recording_mbid"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "anchored_at_end",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "history_import_plays",
+            "name": "anchored_at_end"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "jellyfin_item",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -79,8 +96,10 @@
       null,
       null,
       true,
-      true
+      true,
+      false,
+      null
     ]
   },
-  "hash": "644bdf4d4bbdd36201b35a986c6246601c23c40895607051c7d5720528f62bff"
+  "hash": "7277040390815a763a4fe41d136d061f0026021326522bf473434a69805947a4"
 }

@@ -56,6 +56,16 @@
       <button type="submit">Import</button>
     </form>
   </details>
+  <details class="inline-edit">
+    <summary>From Finamp (offline listens)</summary>
+    <p>Finamp keeps a log of what you played while offline. Share it from Finamp's settings
+       (it is called <code>listens.json</code>) and upload it here. Plays of tracks Semitone already
+       knows from your linked Jellyfin server are matched exactly; the rest by name.</p>
+    <form method="post" action="/settings/import/finamp" enctype="multipart/form-data" class="inline-form">
+      <label>Log <input type="file" name="files" accept=".json,.jsonl,application/json" multiple required></label>
+      <button type="submit">Import</button>
+    </form>
+  </details>
   {%- if lastfm_import %}
   <details class="inline-edit">
     <summary>From Last.fm</summary>

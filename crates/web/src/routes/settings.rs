@@ -52,6 +52,10 @@ pub(super) fn routes() -> Router<WebState> {
             post(import_listenbrainz).layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES)),
         )
         .route("/settings/import/lastfm", post(import_lastfm))
+        .route(
+            "/settings/import/finamp",
+            post(import_finamp).layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES)),
+        )
 }
 
 /// Spotify exports are split into files of about 12 MB; allow a full set.
@@ -372,6 +376,22 @@ async fn import_listenbrainz(
 ) -> Result<Response, WebError> {
     let files = uploaded_files(multipart).await?;
     let flash = match app.imports().listenbrainz(&user, &files).await {
+        Ok(_) => Flash::notice(IMPORT_STARTED),
+        Err(PlayImportError::Internal(err)) => return Err(err.into()),
+        Err(other) => Flash::alert(format::sentence(&other.to_string())),
+    };
+    flash.set(&session).await?;
+    Ok(Redirect::to("/settings#import").into_response())
+}
+
+async fn import_finamp(
+    State(app): State<App>,
+    SignedIn(user): SignedIn,
+    session: Session,
+    multipart: Multipart,
+) -> Result<Response, WebError> {
+    let files = uploaded_files(multipart).await?;
+    let flash = match app.imports().finamp(&user, &files).await {
         Ok(_) => Flash::notice(IMPORT_STARTED),
         Err(PlayImportError::Internal(err)) => return Err(err.into()),
         Err(other) => Flash::alert(format::sentence(&other.to_string())),

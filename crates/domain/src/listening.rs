@@ -187,6 +187,8 @@ pub enum ImportSource {
     ListenBrainz,
     /// A Last.fm user's scrobbles, read through its API.
     LastFm,
+    /// Finamp's log of plays it could not report while offline.
+    Finamp,
 }
 
 impl ImportSource {
@@ -196,6 +198,7 @@ impl ImportSource {
             Self::Spotify => "Spotify history",
             Self::ListenBrainz => "ListenBrainz export",
             Self::LastFm => "Last.fm",
+            Self::Finamp => "Finamp offline listens",
         }
     }
 }
@@ -205,12 +208,37 @@ impl ImportSource {
 /// when the play is imported.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportedPlay {
-    pub started_at: time::OffsetDateTime,
+    /// When the play happened; see `at`.
+    pub played_at: time::OffsetDateTime,
+    /// Which moment `played_at` marks.
+    pub at: PlayMoment,
+    /// The Jellyfin item played, when the source names one.
+    pub jellyfin_item: Option<crate::catalog::ExternalId>,
     pub artist: crate::catalog::PersonName,
     pub title: crate::catalog::Title,
     pub release: Option<crate::catalog::Title>,
     pub duration: Option<ListeningTime>,
     pub recording: Option<crate::catalog::Mbid>,
+}
+
+/// The moment of a play an import's timestamp marks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum PlayMoment {
+    #[default]
+    Start,
+    /// The end: the play started its duration earlier.
+    End,
+}
+
+impl ImportedPlay {
+    /// When the play started, given its duration.
+    #[must_use]
+    pub fn started_at(&self, duration: ListeningTime) -> time::OffsetDateTime {
+        match self.at {
+            PlayMoment::Start => self.played_at,
+            PlayMoment::End => self.played_at - duration.as_elapsed(),
+        }
+    }
 }
 
 /// Where an import stands.

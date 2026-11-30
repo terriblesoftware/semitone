@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH staged AS (\n               INSERT INTO history_import_plays\n                   (import_id, played_at, artist, title, release, duration, recording_mbid, anchored_at_end, jellyfin_item)\n               SELECT $1, t.played_at, t.artist, t.title, t.release, t.duration, t.recording, t.at_end, t.item\n               FROM unnest($2::timestamptz[], $3::text[], $4::text[], $5::text[], $6::bigint[], $7::uuid[],\n                           $9::bool[], $10::text[])\n                    AS t (played_at, artist, title, release, duration, recording, at_end, item)\n               RETURNING 1\n           )\n           UPDATE history_imports SET entries = entries + (SELECT count(*) FROM staged)::int, next_page = $8\n           WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TimestamptzArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Int8Array",
+        "UuidArray",
+        "Int4",
+        "BoolArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ba089c3e10867a67c4be450a0431d638fb2345686de3a646bc5e09a04f863d5d"
+}

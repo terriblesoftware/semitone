@@ -46,7 +46,8 @@
               "Enum": [
                 "spotify",
                 "listenbrainz",
-                "lastfm"
+                "lastfm",
+                "finamp"
               ]
             }
           }
