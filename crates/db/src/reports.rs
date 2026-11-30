@@ -101,16 +101,23 @@ pub async fn discoveries(
 ) -> Result<Vec<Ranked<ArtistEntry>>, DbError> {
     sqlx::query!(
         r#"
+        WITH firsts AS (
+            -- When each recording was first heard (up to the window's end).
+            SELECT st.recording_id, min(l.started_at) AS first_at
+            FROM listens l JOIN source_tracks st ON st.id = l.source_track_id
+            WHERE l.user_id = $1 AND st.recording_id IS NOT NULL
+              AND ($3::timestamptz IS NULL OR l.started_at < $3)
+            GROUP BY st.recording_id
+        )
         SELECT p.id, p.name::text AS "name!",
-               coalesce(sum(l.played) FILTER (WHERE l.started_at >= $2), 0)::bigint AS "played!",
-               count(*) FILTER (WHERE l.scrobbled AND l.started_at >= $2) AS "scrobbles!"
-        FROM listens l
-        JOIN source_tracks st ON st.id = l.source_track_id
-        JOIN recording_headliners h ON h.recording_id = st.recording_id
+               coalesce(sum(w.played), 0)::bigint AS "played!",
+               coalesce(sum(w.scrobbles), 0)::bigint AS "scrobbles!"
+        FROM firsts f
+        JOIN recording_headliners h ON h.recording_id = f.recording_id
         JOIN persons p ON p.id = h.person_id
-        WHERE l.user_id = $1 AND ($3::timestamptz IS NULL OR l.started_at < $3)
+        LEFT JOIN listening_per_recording($1, $2, $3) w ON w.recording_id = f.recording_id
         GROUP BY p.id
-        HAVING min(l.started_at) >= $2
+        HAVING min(f.first_at) >= $2
         ORDER BY 3 DESC, p.id
         LIMIT $4
         "#,

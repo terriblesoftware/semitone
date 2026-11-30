@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT p.id, p.name::text AS \"name!\",\n               coalesce(sum(l.played) FILTER (WHERE l.started_at >= $2), 0)::bigint AS \"played!\",\n               count(*) FILTER (WHERE l.scrobbled AND l.started_at >= $2) AS \"scrobbles!\"\n        FROM listens l\n        JOIN source_tracks st ON st.id = l.source_track_id\n        JOIN recording_headliners h ON h.recording_id = st.recording_id\n        JOIN persons p ON p.id = h.person_id\n        WHERE l.user_id = $1 AND ($3::timestamptz IS NULL OR l.started_at < $3)\n        GROUP BY p.id\n        HAVING min(l.started_at) >= $2\n        ORDER BY 3 DESC, p.id\n        LIMIT $4\n        ",
+  "query": "\n        SELECT p.id, p.name::text AS \"name!\",\n               sum(pr.played)::bigint AS \"played!\",\n               sum(pr.scrobbles)::bigint AS \"scrobbles!\"\n        FROM listening_per_recording($1, $2, $3) pr\n        JOIN recording_headliners h ON h.recording_id = pr.recording_id\n        JOIN persons p ON p.id = h.person_id\n        GROUP BY p.id\n        ORDER BY CASE WHEN $4 THEN sum(pr.played) ELSE sum(pr.scrobbles) END DESC,\n                 sum(pr.played) DESC, p.id\n        LIMIT $5\n        ",
   "describe": {
     "columns": [
       {
@@ -38,6 +38,7 @@
         "Int8",
         "Timestamptz",
         "Timestamptz",
+        "Bool",
         "Int8"
       ]
     },
@@ -48,5 +49,5 @@
       null
     ]
   },
-  "hash": "7ac2f85d56da967517da8b4f9c5200323d227c6519834637494d2eac9aca912b"
+  "hash": "0a9725e22f7621b6160f2a4c75c1c51fc795ea36985185ac220bae00bc9f27c6"
 }

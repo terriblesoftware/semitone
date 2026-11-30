@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT w.title::text AS \"title!\", w.catalog_number::text AS catalog_number,\n                  root.headline AS \"headline!: DbHeadline\", w.locked, w.merged_into, w.position,\n                  coalesce(t.played, 0) AS \"played!\", coalesce(t.scrobbles, 0) AS \"scrobbles!\"\n           FROM works w\n           JOIN work_roots wr ON wr.work_id = w.id\n           JOIN works root ON root.id = wr.root_id\n           LEFT JOIN work_totals t ON t.work_id = w.id\n           WHERE w.id = $1",
+  "query": "SELECT w.title::text AS \"title!\", w.catalog_number::text AS catalog_number,\n                  root.headline AS \"headline!: DbHeadline\", w.locked, w.merged_into, w.position,\n                  coalesce(t.played, 0) AS \"played!\", coalesce(t.scrobbles, 0) AS \"scrobbles!\"\n           FROM works w\n           JOIN work_roots wr ON wr.work_id = w.id\n           JOIN works root ON root.id = wr.root_id\n           LEFT JOIN LATERAL work_listening(w.id) t ON true\n           WHERE w.id = $1",
   "describe": {
     "columns": [
       {
@@ -98,5 +98,5 @@
       null
     ]
   },
-  "hash": "20e2c4f7cb72fd05033c2920430e09e25d3ffbec9e08783ef6b351426f7d13b7"
+  "hash": "f8005a9f29ab0956716ba38963fc2f700154482f672b3a4225e60038abd2e963"
 }

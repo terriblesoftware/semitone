@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.name::text AS \"name!\", p.locked, p.merged_into,\n                  coalesce(t.played, 0) AS \"played!\", coalesce(t.scrobbles, 0) AS \"scrobbles!\"\n           FROM persons p LEFT JOIN person_totals t ON t.person_id = p.id\n           WHERE p.id = $1",
+  "query": "SELECT p.name::text AS \"name!\", p.locked, p.merged_into,\n                  coalesce(t.played, 0) AS \"played!\", coalesce(t.scrobbles, 0) AS \"scrobbles!\"\n           FROM persons p LEFT JOIN LATERAL person_listening(p.id) t ON true\n           WHERE p.id = $1",
   "describe": {
     "columns": [
       {
@@ -57,5 +57,5 @@
       null
     ]
   },
-  "hash": "26ad63e184610c491132bbbfc07627655fdff8f9374f6dc2ede708beb8f34c02"
+  "hash": "e23cfdbc0739c45775e7148df5c0bc66ac20613c9e543659fb3a0f921c6ae945"
 }

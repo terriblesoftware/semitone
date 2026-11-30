@@ -88,20 +88,24 @@ async fn works(
                    coalesce(mine.played, 0)::bigint AS "mine!"
             FROM works w
             LEFT JOIN work_totals wt ON wt.work_id = w.id
-            LEFT JOIN LATERAL (
-                SELECT sum(l.played) AS played
-                FROM work_ancestors a
-                JOIN recordings r ON r.work_id = a.work_id
-                JOIN source_tracks st ON st.recording_id = r.id
-                JOIN listens l ON l.source_track_id = st.id
-                WHERE a.ancestor_id = w.id AND l.user_id = $1
-            ) mine ON $1::bigint IS NOT NULL
+            -- The viewer's listening per whole work: one pass over their listens.
+            LEFT JOIN (
+                SELECT a.ancestor_id AS work_id, sum(l.played) AS played
+                FROM listens l
+                JOIN source_tracks st ON st.id = l.source_track_id
+                JOIN recordings r ON r.id = st.recording_id
+                JOIN work_ancestors a ON a.work_id = r.work_id
+                WHERE l.user_id = $1
+                GROUP BY a.ancestor_id
+            ) mine ON mine.work_id = w.id
             WHERE w.merged_into IS NULL AND w.parent_id IS NULL
               AND ($2::bigint IS NULL OR EXISTS (
                   SELECT 1 FROM work_credits c WHERE c.work_id = w.id AND c.person_id = $2 AND c.role = 'composer'))
-              AND cardinality($3::text[]) = (
-                  SELECT count(*) FROM tag_scores s JOIN tags t ON t.id = s.tag_id
-                  WHERE s.work_id = w.id AND s.score > 0 AND t.name = ANY($3))
+              -- Every chosen tag applies: one grouped set, not a count per row.
+              AND (cardinality($3::text[]) = 0 OR w.id IN (
+                  SELECT s.work_id FROM tag_scores s JOIN tags t ON t.id = s.tag_id
+                  WHERE s.work_id IS NOT NULL AND s.score > 0 AND t.name = ANY($3)
+                  GROUP BY s.work_id HAVING count(*) = cardinality($3::text[])))
               AND ($4::bool IS NULL OR (coalesce(mine.played, 0) > 0) = $4)
             ORDER BY CASE WHEN $5 = 'title' THEN lower(w.title) END,
                      CASE WHEN $5 = 'everyone' THEN coalesce(wt.played, 0) END DESC,
@@ -132,17 +136,21 @@ async fn artists(executor: impl PgExecutor<'_>, b: &Binds) -> Result<Vec<Row>, D
                    coalesce(mine.played, 0)::bigint AS "mine!"
             FROM persons p
             LEFT JOIN person_totals pt ON pt.person_id = p.id
-            LEFT JOIN LATERAL (
-                SELECT sum(l.played) AS played
-                FROM recording_headliners h
-                JOIN source_tracks st ON st.recording_id = h.recording_id
-                JOIN listens l ON l.source_track_id = st.id
-                WHERE h.person_id = p.id AND l.user_id = $1
-            ) mine ON $1::bigint IS NOT NULL
+            -- The viewer's listening per headliner: one pass over their listens.
+            LEFT JOIN (
+                SELECT h.person_id, sum(l.played) AS played
+                FROM listens l
+                JOIN source_tracks st ON st.id = l.source_track_id
+                JOIN recording_headliners h ON h.recording_id = st.recording_id
+                WHERE l.user_id = $1
+                GROUP BY h.person_id
+            ) mine ON mine.person_id = p.id
             WHERE p.merged_into IS NULL
-              AND cardinality($2::text[]) = (
-                  SELECT count(*) FROM tag_scores s JOIN tags t ON t.id = s.tag_id
-                  WHERE s.person_id = p.id AND s.score > 0 AND t.name = ANY($2))
+              -- Every chosen tag applies: one grouped set, not a count per row.
+              AND (cardinality($2::text[]) = 0 OR p.id IN (
+                  SELECT s.person_id FROM tag_scores s JOIN tags t ON t.id = s.tag_id
+                  WHERE s.person_id IS NOT NULL AND s.score > 0 AND t.name = ANY($2)
+                  GROUP BY s.person_id HAVING count(*) = cardinality($2::text[])))
               AND ($3::bool IS NULL OR (coalesce(mine.played, 0) > 0) = $3)
             ORDER BY CASE WHEN $4 = 'title' THEN lower(p.name) END,
                      CASE WHEN $4 = 'everyone' THEN coalesce(pt.played, 0) END DESC,
@@ -230,16 +238,21 @@ pub async fn listeners(
     };
     let rows = sqlx::query!(
         r#"
-        WITH heard AS (
+        WITH tracks AS (
+            -- The provider tracks of the work (with its movements), or of
+            -- the recordings the person headlines; then their listens by index.
+            SELECT st.id FROM source_tracks st
+            WHERE st.recording_id IN (
+                SELECT r.id FROM work_ancestors a JOIN recordings r ON r.work_id = a.work_id
+                WHERE a.ancestor_id = $1
+                UNION
+                SELECT h.recording_id FROM recording_headliners h WHERE h.person_id = $2
+            )
+        ), heard AS (
             SELECT l.user_id, sum(l.played)::bigint AS played
             FROM listens l
-            JOIN source_tracks st ON st.id = l.source_track_id
-            WHERE l.user_id IN (SELECT id FROM sharing_users)
-              AND ( ($1::bigint IS NOT NULL AND st.recording_id IN (
-                        SELECT r.id FROM work_ancestors a JOIN recordings r ON r.work_id = a.work_id
-                        WHERE a.ancestor_id = $1))
-                 OR ($2::bigint IS NOT NULL AND st.recording_id IN (
-                        SELECT recording_id FROM recording_headliners WHERE person_id = $2)) )
+            WHERE l.source_track_id IN (SELECT id FROM tracks)
+              AND l.user_id IN (SELECT id FROM sharing_users)
             GROUP BY l.user_id
             ORDER BY played DESC, l.user_id
             LIMIT $3

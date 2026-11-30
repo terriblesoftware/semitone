@@ -250,3 +250,102 @@ async fn charts_cover_everyone_active_and_works_compare_performances(pool: PgPoo
     let hermits = app.stats().own_recordings(&hermit, work).await.unwrap();
     assert_eq!(hermits[&recording].time, ListeningTime::from_secs(45 * 60));
 }
+
+/// The maintained totals must always equal a recomputation from scratch.
+async fn assert_rollup_consistent(pool: &PgPool, step: &str) {
+    let drift: i64 = sqlx::query_scalar(
+        r"SELECT count(*) FROM (
+              SELECT source_track_id, played, scrobbles FROM source_track_totals WHERE played > 0 OR scrobbles > 0
+              EXCEPT
+              SELECT source_track_id, sum(played), count(*) FILTER (WHERE scrobbled)
+              FROM listens WHERE user_id IN (SELECT id FROM sharing_users) GROUP BY source_track_id
+          ) d",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let missing: i64 = sqlx::query_scalar(
+        r"SELECT count(*) FROM (
+              SELECT source_track_id FROM listens WHERE user_id IN (SELECT id FROM sharing_users)
+              EXCEPT SELECT source_track_id FROM source_track_totals
+          ) m",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!((drift, missing), (0, 0), "rollup drifted after: {step}");
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn the_listening_rollup_stays_consistent(pool: PgPool) {
+    let app = App::new(
+        Database::from_pool(pool.clone()),
+        Settings {
+            registration: RegistrationPolicy::Open,
+            sealing_key: None,
+            spotify: None,
+            musicbrainz: None,
+            lastfm: None,
+        },
+    )
+    .unwrap();
+    let admin = named(&app, "founder", "UTC").await;
+    let clara = named(&app, "clara", "UTC").await;
+    let robert = named(&app, "robert", "UTC").await;
+    let now = OffsetDateTime::now_utc() - time::Duration::days(1);
+    let hour = |h: i64| now + time::Duration::hours(h);
+    for (user, h) in [(&clara, 0), (&clara, 1), (&robert, 2), (&admin, 3)] {
+        app.submissions()
+            .submit(user, &[play("Hilary Hahn", "Chaconne", hour(h), 15)])
+            .await
+            .unwrap();
+    }
+    app.submissions()
+        .submit(&clara, &[play("Glenn Gould", "Aria", hour(4), 3)])
+        .await
+        .unwrap();
+    assert_rollup_consistent(&pool, "listening").await;
+
+    app.accounts()
+        .update_visibility(&clara, ProfileVisibility::Private)
+        .await
+        .unwrap();
+    assert_rollup_consistent(&pool, "going private").await;
+    app.submissions()
+        .submit(&clara, &[play("Hilary Hahn", "Chaconne", hour(5), 15)])
+        .await
+        .unwrap();
+    assert_rollup_consistent(&pool, "listening while private").await;
+    app.accounts()
+        .update_visibility(&clara, ProfileVisibility::Members)
+        .await
+        .unwrap();
+    assert_rollup_consistent(&pool, "sharing again").await;
+
+    app.admin()
+        .change_status(&admin, robert.id, StatusChange::Disable)
+        .await
+        .unwrap();
+    assert_rollup_consistent(&pool, "disabling").await;
+    app.admin()
+        .change_status(&admin, robert.id, StatusChange::Enable)
+        .await
+        .unwrap();
+    assert_rollup_consistent(&pool, "enabling").await;
+
+    // Measured listens replace overlapping estimates (deletes, then inserts).
+    sqlx::query("DELETE FROM listens WHERE user_id = $1 AND started_at = $2")
+        .bind(clara.id.get())
+        .bind(hour(0))
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_rollup_consistent(&pool, "removing a listen").await;
+
+    sqlx::query("DELETE FROM users WHERE id = $1")
+        .bind(robert.id.get())
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_rollup_consistent(&pool, "deleting an account").await;
+}

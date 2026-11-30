@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.title::text AS \"title!\", r.work_id, w.title::text AS \"work_title!\", r.locked, r.merged_into,\n                  r.performance_id, p.title::text AS performance_title,\n                  coalesce(t.played, 0) AS \"played!\", coalesce(t.scrobbles, 0) AS \"scrobbles!\"\n           FROM recordings r\n           JOIN works w ON w.id = r.work_id\n           LEFT JOIN performances p ON p.id = r.performance_id\n           LEFT JOIN recording_totals t ON t.recording_id = r.id\n           WHERE r.id = $1",
+  "query": "SELECT r.title::text AS \"title!\", r.work_id, w.title::text AS \"work_title!\", r.locked, r.merged_into,\n                  r.performance_id, p.title::text AS performance_title,\n                  coalesce(t.played, 0) AS \"played!\", coalesce(t.scrobbles, 0) AS \"scrobbles!\"\n           FROM recordings r\n           JOIN works w ON w.id = r.work_id\n           LEFT JOIN performances p ON p.id = r.performance_id\n           LEFT JOIN LATERAL recording_listening(r.id) t ON true\n           WHERE r.id = $1",
   "describe": {
     "columns": [
       {
@@ -95,5 +95,5 @@
       null
     ]
   },
-  "hash": "c3767df9b4ec2d583b0a2a9635aa05c0e27c1fa00693d36ecdaf85a0c0baaaad"
+  "hash": "a42267f785d17c299bf166e908c9ddb5b94494423af062dca2efd670a0d2658f"
 }

@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT r.id, r.title::text AS \"title!\",\n               array(\n                   SELECT p.name::text FROM recording_headliners h\n                   JOIN persons p ON p.id = h.person_id\n                   WHERE h.recording_id = r.id\n                   ORDER BY h.ordinal, p.id\n               ) AS \"artists!\",\n               pr.played AS \"played!\",\n               pr.scrobbles AS \"scrobbles!\"\n        FROM listening_per_recording($1, $2, $3) pr\n        JOIN recordings r ON r.id = pr.recording_id\n        ORDER BY CASE WHEN $4 THEN pr.played ELSE pr.scrobbles END DESC, pr.played DESC, r.id\n        LIMIT $5\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "recordings",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "artists!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "played!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "scrobbles!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Timestamptz",
+        "Timestamptz",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "6c6756849b1448e38e54ec8a37275509c14605014e5d44f0e195c5810a8d814b"
+}

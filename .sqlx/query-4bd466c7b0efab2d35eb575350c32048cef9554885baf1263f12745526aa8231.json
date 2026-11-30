@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        WITH heard AS (\n            SELECT l.user_id, sum(l.played)::bigint AS played\n            FROM listens l\n            JOIN source_tracks st ON st.id = l.source_track_id\n            WHERE l.user_id IN (SELECT id FROM sharing_users)\n              AND ( ($1::bigint IS NOT NULL AND st.recording_id IN (\n                        SELECT r.id FROM work_ancestors a JOIN recordings r ON r.work_id = a.work_id\n                        WHERE a.ancestor_id = $1))\n                 OR ($2::bigint IS NOT NULL AND st.recording_id IN (\n                        SELECT recording_id FROM recording_headliners WHERE person_id = $2)) )\n            GROUP BY l.user_id\n            ORDER BY played DESC, l.user_id\n            LIMIT $3\n        )\n        SELECT u.id, u.username, u.email, u.display_name, u.role AS \"role: DbRole\",\n               u.disabled_at, u.created_at, u.time_zone,\n               u.profile_visibility AS \"profile_visibility: DbProfileVisibility\",\n               h.played AS \"played!\"\n        FROM heard h JOIN users u ON u.id = h.user_id\n        ORDER BY h.played DESC, u.id\n        ",
+  "query": "\n        WITH tracks AS (\n            -- The provider tracks of the work (with its movements), or of\n            -- the recordings the person headlines; then their listens by index.\n            SELECT st.id FROM source_tracks st\n            WHERE st.recording_id IN (\n                SELECT r.id FROM work_ancestors a JOIN recordings r ON r.work_id = a.work_id\n                WHERE a.ancestor_id = $1\n                UNION\n                SELECT h.recording_id FROM recording_headliners h WHERE h.person_id = $2\n            )\n        ), heard AS (\n            SELECT l.user_id, sum(l.played)::bigint AS played\n            FROM listens l\n            WHERE l.source_track_id IN (SELECT id FROM tracks)\n              AND l.user_id IN (SELECT id FROM sharing_users)\n            GROUP BY l.user_id\n            ORDER BY played DESC, l.user_id\n            LIMIT $3\n        )\n        SELECT u.id, u.username, u.email, u.display_name, u.role AS \"role: DbRole\",\n               u.disabled_at, u.created_at, u.time_zone,\n               u.profile_visibility AS \"profile_visibility: DbProfileVisibility\",\n               h.played AS \"played!\"\n        FROM heard h JOIN users u ON u.id = h.user_id\n        ORDER BY h.played DESC, u.id\n        ",
   "describe": {
     "columns": [
       {
@@ -151,5 +151,5 @@
       null
     ]
   },
-  "hash": "6cb7aea32a6e67f0c1146a2e7e9416f7674e002195811bdb40bf326f552f8997"
+  "hash": "4bd466c7b0efab2d35eb575350c32048cef9554885baf1263f12745526aa8231"
 }

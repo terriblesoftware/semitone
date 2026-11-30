@@ -76,19 +76,14 @@ pub async fn top_artists(
     sqlx::query!(
         r#"
         SELECT p.id, p.name::text AS "name!",
-               sum(l.played)::bigint AS "played!",
-               count(*) FILTER (WHERE l.scrobbled) AS "scrobbles!"
-        FROM listens l
-        JOIN source_tracks st ON st.id = l.source_track_id
-        JOIN recording_headliners h ON h.recording_id = st.recording_id
+               sum(pr.played)::bigint AS "played!",
+               sum(pr.scrobbles)::bigint AS "scrobbles!"
+        FROM listening_per_recording($1, $2, $3) pr
+        JOIN recording_headliners h ON h.recording_id = pr.recording_id
         JOIN persons p ON p.id = h.person_id
-        WHERE ($1::bigint IS NULL OR l.user_id = $1)
-          AND ($1::bigint IS NOT NULL OR l.user_id IN (SELECT id FROM sharing_users))
-          AND ($2::timestamptz IS NULL OR l.started_at >= $2)
-          AND ($3::timestamptz IS NULL OR l.started_at < $3)
         GROUP BY p.id
-        ORDER BY CASE WHEN $4 THEN sum(l.played) ELSE count(*) FILTER (WHERE l.scrobbled) END DESC,
-                 sum(l.played) DESC, p.id
+        ORDER BY CASE WHEN $4 THEN sum(pr.played) ELSE sum(pr.scrobbles) END DESC,
+                 sum(pr.played) DESC, p.id
         LIMIT $5
         "#,
         scope.user().map(UserId::get),
@@ -133,20 +128,15 @@ pub async fn top_works(
                    ORDER BY min(h.ordinal), p.id
                    LIMIT 3
                ) AS "artists!",
-               sum(l.played)::bigint AS "played!",
-               count(*) FILTER (WHERE l.scrobbled) AS "scrobbles!"
-        FROM listens l
-        JOIN source_tracks st ON st.id = l.source_track_id
-        JOIN recordings r ON r.id = st.recording_id
+               sum(pr.played)::bigint AS "played!",
+               sum(pr.scrobbles)::bigint AS "scrobbles!"
+        FROM listening_per_recording($1, $2, $3) pr
+        JOIN recordings r ON r.id = pr.recording_id
         JOIN work_roots wr ON wr.work_id = r.work_id
         JOIN works w ON w.id = wr.root_id
-        WHERE ($1::bigint IS NULL OR l.user_id = $1)
-          AND ($1::bigint IS NOT NULL OR l.user_id IN (SELECT id FROM sharing_users))
-          AND ($2::timestamptz IS NULL OR l.started_at >= $2)
-          AND ($3::timestamptz IS NULL OR l.started_at < $3)
         GROUP BY w.id
-        ORDER BY CASE WHEN $4 THEN sum(l.played) ELSE count(*) FILTER (WHERE l.scrobbled) END DESC,
-                 sum(l.played) DESC, w.id
+        ORDER BY CASE WHEN $4 THEN sum(pr.played) ELSE sum(pr.scrobbles) END DESC,
+                 sum(pr.played) DESC, w.id
         LIMIT $5
         "#,
         scope.user().map(UserId::get),
@@ -187,18 +177,11 @@ pub async fn top_recordings(
                    WHERE h.recording_id = r.id
                    ORDER BY h.ordinal, p.id
                ) AS "artists!",
-               sum(l.played)::bigint AS "played!",
-               count(*) FILTER (WHERE l.scrobbled) AS "scrobbles!"
-        FROM listens l
-        JOIN source_tracks st ON st.id = l.source_track_id
-        JOIN recordings r ON r.id = st.recording_id
-        WHERE ($1::bigint IS NULL OR l.user_id = $1)
-          AND ($1::bigint IS NOT NULL OR l.user_id IN (SELECT id FROM sharing_users))
-          AND ($2::timestamptz IS NULL OR l.started_at >= $2)
-          AND ($3::timestamptz IS NULL OR l.started_at < $3)
-        GROUP BY r.id
-        ORDER BY CASE WHEN $4 THEN sum(l.played) ELSE count(*) FILTER (WHERE l.scrobbled) END DESC,
-                 sum(l.played) DESC, r.id
+               pr.played AS "played!",
+               pr.scrobbles AS "scrobbles!"
+        FROM listening_per_recording($1, $2, $3) pr
+        JOIN recordings r ON r.id = pr.recording_id
+        ORDER BY CASE WHEN $4 THEN pr.played ELSE pr.scrobbles END DESC, pr.played DESC, r.id
         LIMIT $5
         "#,
         scope.user().map(UserId::get),

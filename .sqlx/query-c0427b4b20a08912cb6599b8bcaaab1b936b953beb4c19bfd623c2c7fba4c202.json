@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT w.id, w.title::text AS \"title!\", w.catalog_number::text AS catalog_number,\n                  coalesce(t.played, 0) AS \"played!\", coalesce(t.scrobbles, 0) AS \"scrobbles!\"\n           FROM works w LEFT JOIN work_totals t ON t.work_id = w.id\n           WHERE w.merged_into IS NULL AND w.parent_id IS NULL\n             AND (w.title::text ILIKE $2 OR w.catalog_number::text ILIKE $2 OR word_similarity($1, w.title::text) > 0.45)\n           ORDER BY (w.title::text ILIKE $2) DESC, word_similarity($1, w.title::text) DESC, w.id\n           LIMIT $3",
+  "query": "SELECT m.id, m.title::text AS \"title!\", m.position,\n                  coalesce(t.played, 0) AS \"played!\", coalesce(t.scrobbles, 0) AS \"scrobbles!\"\n           FROM works m LEFT JOIN LATERAL work_listening(m.id) t ON true\n           WHERE m.parent_id = $1 AND m.merged_into IS NULL\n           ORDER BY m.position NULLS LAST, m.id",
   "describe": {
     "columns": [
       {
@@ -22,9 +22,14 @@
       },
       {
         "ordinal": 2,
-        "name": "catalog_number",
-        "type_info": "Text",
-        "origin": "Expression"
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "works",
+            "name": "position"
+          }
+        }
       },
       {
         "ordinal": 3,
@@ -41,18 +46,16 @@
     ],
     "parameters": {
       "Left": [
-        "Text",
-        "Text",
         "Int8"
       ]
     },
     "nullable": [
       false,
       null,
-      null,
+      true,
       null,
       null
     ]
   },
-  "hash": "a13e3bef3f226401afc59f7a4589ec1b77e0907d72223b9b1177b14ee9e29939"
+  "hash": "c0427b4b20a08912cb6599b8bcaaab1b936b953beb4c19bfd623c2c7fba4c202"
 }

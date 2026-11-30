@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT p.id, p.name::text AS \"title!\",\n                   coalesce(pt.played, 0)::bigint AS \"everyone!\",\n                   coalesce(mine.played, 0)::bigint AS \"mine!\"\n            FROM persons p\n            LEFT JOIN person_totals pt ON pt.person_id = p.id\n            -- The viewer's listening per headliner: one pass over their listens.\n            LEFT JOIN (\n                SELECT h.person_id, sum(l.played) AS played\n                FROM listens l\n                JOIN source_tracks st ON st.id = l.source_track_id\n                JOIN recording_headliners h ON h.recording_id = st.recording_id\n                WHERE l.user_id = $1\n                GROUP BY h.person_id\n            ) mine ON mine.person_id = p.id\n            WHERE p.merged_into IS NULL\n              -- Every chosen tag applies: one grouped set, not a count per row.\n              AND (cardinality($2::text[]) = 0 OR p.id IN (\n                  SELECT s.person_id FROM tag_scores s JOIN tags t ON t.id = s.tag_id\n                  WHERE s.person_id IS NOT NULL AND s.score > 0 AND t.name = ANY($2)\n                  GROUP BY s.person_id HAVING count(*) = cardinality($2::text[])))\n              AND ($3::bool IS NULL OR (coalesce(mine.played, 0) > 0) = $3)\n            ORDER BY CASE WHEN $4 = 'title' THEN lower(p.name) END,\n                     CASE WHEN $4 = 'everyone' THEN coalesce(pt.played, 0) END DESC,\n                     CASE WHEN $4 = 'mine' THEN coalesce(mine.played, 0) END DESC,\n                     lower(p.name), p.id\n            LIMIT $5 OFFSET $6\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "persons",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "everyone!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "mine!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray",
+        "Bool",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "3a6630fd39fce28c06363809275024ae71db20790230a5197dfbeb26bc601642"
+}

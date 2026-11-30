@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.title::text AS \"title!\", m.position,\n                  coalesce(t.played, 0) AS \"played!\", coalesce(t.scrobbles, 0) AS \"scrobbles!\"\n           FROM works m LEFT JOIN work_totals t ON t.work_id = m.id\n           WHERE m.parent_id = $1 AND m.merged_into IS NULL\n           ORDER BY m.position NULLS LAST, m.id",
+  "query": "SELECT p.id, p.title::text AS \"title!\",\n                  count(DISTINCT r.work_id) FILTER (WHERE r.work_id <> p.work_id) AS \"movements!\",\n                  coalesce(sum(t.played), 0)::bigint AS \"played!\",\n                  coalesce(sum(t.scrobbles), 0)::bigint AS \"scrobbles!\"\n           FROM performances p\n           JOIN recordings r ON r.performance_id = p.id AND r.merged_into IS NULL\n           LEFT JOIN LATERAL recording_listening(r.id) t ON true\n           WHERE p.work_id = $1\n           GROUP BY p.id\n           ORDER BY 4 DESC, p.id",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "works",
+            "table": "performances",
             "name": "id"
           }
         }
@@ -22,14 +22,9 @@
       },
       {
         "ordinal": 2,
-        "name": "position",
-        "type_info": "Int4",
-        "origin": {
-          "Table": {
-            "table": "works",
-            "name": "position"
-          }
-        }
+        "name": "movements!",
+        "type_info": "Int8",
+        "origin": "Expression"
       },
       {
         "ordinal": 3,
@@ -52,10 +47,10 @@
     "nullable": [
       false,
       null,
-      true,
+      null,
       null,
       null
     ]
   },
-  "hash": "8f82d7cd270c778f7b27a417282221098971b5e1d21913e614143c92b67f5243"
+  "hash": "9bb70720def714d514b6728914728b80ae90393d6b71c72858bb2cc3f8b837d8"
 }

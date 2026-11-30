@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id FROM work_ancestors a\n           JOIN recordings r ON r.work_id = a.work_id AND r.merged_into IS NULL\n           LEFT JOIN recording_totals t ON t.recording_id = r.id\n           WHERE a.ancestor_id = $1\n           ORDER BY coalesce(t.played, 0) DESC, r.id\n           LIMIT 200",
+  "query": "SELECT r.id FROM work_ancestors a\n           JOIN recordings r ON r.work_id = a.work_id AND r.merged_into IS NULL\n           LEFT JOIN LATERAL recording_listening(r.id) t ON true\n           WHERE a.ancestor_id = $1\n           ORDER BY coalesce(t.played, 0) DESC, r.id\n           LIMIT 200",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "89f808dba033a127c8231d961c22f7ad7bf193e2fbedb3da0b55256c6df52365"
+  "hash": "b37fad15816b4b3f1ac17d28af363afaf55c5bc9e605bf2c01b1f5db5b8fb26d"
 }

@@ -1,5 +1,6 @@
 //! Catalog read models: entity details, search, curation queues.
-//! Totals come from the `*_totals` views (global listening).
+//! Totals come from the per-entity `*_listening` functions over the
+//! listening rollup (shared listening).
 
 use semitone_domain::{
     PerformanceId, PersonId, ProposalId, RecordingId, SourceTrackId, WorkId,
@@ -64,7 +65,7 @@ async fn recording_lines_by_ids(
            FROM unnest($1::bigint[]) WITH ORDINALITY AS wanted (id, ord)
            JOIN recordings r ON r.id = wanted.id
            JOIN works w ON w.id = r.work_id
-           LEFT JOIN recording_totals rt ON rt.recording_id = r.id
+           LEFT JOIN LATERAL recording_listening(r.id) rt ON true
            ORDER BY wanted.ord"#,
         ids,
     )
@@ -96,7 +97,7 @@ pub async fn person(
     let Some(p) = sqlx::query!(
         r#"SELECT p.name::text AS "name!", p.locked, p.merged_into,
                   coalesce(t.played, 0) AS "played!", coalesce(t.scrobbles, 0) AS "scrobbles!"
-           FROM persons p LEFT JOIN person_totals t ON t.person_id = p.id
+           FROM persons p LEFT JOIN LATERAL person_listening(p.id) t ON true
            WHERE p.id = $1"#,
         id.get(),
     )
@@ -113,7 +114,7 @@ pub async fn person(
         r#"SELECT w.id, w.title::text AS "title!", w.catalog_number::text AS catalog_number,
                   coalesce(t.played, 0) AS "played!", coalesce(t.scrobbles, 0) AS "scrobbles!"
            FROM works w
-           LEFT JOIN work_totals t ON t.work_id = w.id
+           LEFT JOIN LATERAL work_listening(w.id) t ON true
            WHERE w.merged_into IS NULL
              AND EXISTS (SELECT 1 FROM work_credits c WHERE c.work_id = w.id AND c.person_id = $1 AND c.role = 'composer')
            ORDER BY coalesce(t.played, 0) DESC, w.title"#,
@@ -134,7 +135,7 @@ pub async fn person(
 
     let performed_ids = sqlx::query_scalar!(
         r#"SELECT r.id FROM recordings r
-           LEFT JOIN recording_totals t ON t.recording_id = r.id
+           LEFT JOIN LATERAL recording_listening(r.id) t ON true
            WHERE r.merged_into IS NULL
              AND EXISTS (SELECT 1 FROM recording_credits c WHERE c.recording_id = r.id AND c.person_id = $1)
            ORDER BY coalesce(t.played, 0) DESC, r.id
@@ -170,7 +171,7 @@ pub async fn work(
            FROM works w
            JOIN work_roots wr ON wr.work_id = w.id
            JOIN works root ON root.id = wr.root_id
-           LEFT JOIN work_totals t ON t.work_id = w.id
+           LEFT JOIN LATERAL work_listening(w.id) t ON true
            WHERE w.id = $1"#,
         id.get(),
     )
@@ -199,7 +200,7 @@ pub async fn work(
     let movements = sqlx::query!(
         r#"SELECT m.id, m.title::text AS "title!", m.position,
                   coalesce(t.played, 0) AS "played!", coalesce(t.scrobbles, 0) AS "scrobbles!"
-           FROM works m LEFT JOIN work_totals t ON t.work_id = m.id
+           FROM works m LEFT JOIN LATERAL work_listening(m.id) t ON true
            WHERE m.parent_id = $1 AND m.merged_into IS NULL
            ORDER BY m.position NULLS LAST, m.id"#,
         id.get(),
@@ -239,7 +240,7 @@ pub async fn work(
     let recording_ids = sqlx::query_scalar!(
         r#"SELECT r.id FROM work_ancestors a
            JOIN recordings r ON r.work_id = a.work_id AND r.merged_into IS NULL
-           LEFT JOIN recording_totals t ON t.recording_id = r.id
+           LEFT JOIN LATERAL recording_listening(r.id) t ON true
            WHERE a.ancestor_id = $1
            ORDER BY coalesce(t.played, 0) DESC, r.id
            LIMIT 200"#,
@@ -281,7 +282,7 @@ pub async fn recording(
            FROM recordings r
            JOIN works w ON w.id = r.work_id
            LEFT JOIN performances p ON p.id = r.performance_id
-           LEFT JOIN recording_totals t ON t.recording_id = r.id
+           LEFT JOIN LATERAL recording_listening(r.id) t ON true
            WHERE r.id = $1"#,
         id.get(),
     )
@@ -365,7 +366,7 @@ async fn performance_lines(
                   coalesce(sum(t.scrobbles), 0)::bigint AS "scrobbles!"
            FROM performances p
            JOIN recordings r ON r.performance_id = p.id AND r.merged_into IS NULL
-           LEFT JOIN recording_totals t ON t.recording_id = r.id
+           LEFT JOIN LATERAL recording_listening(r.id) t ON true
            WHERE p.work_id = $1
            GROUP BY p.id
            ORDER BY 4 DESC, p.id"#,
@@ -457,7 +458,7 @@ pub async fn search(
     let works = sqlx::query!(
         r#"SELECT w.id, w.title::text AS "title!", w.catalog_number::text AS catalog_number,
                   coalesce(t.played, 0) AS "played!", coalesce(t.scrobbles, 0) AS "scrobbles!"
-           FROM works w LEFT JOIN work_totals t ON t.work_id = w.id
+           FROM works w LEFT JOIN LATERAL work_listening(w.id) t ON true
            WHERE w.merged_into IS NULL AND w.parent_id IS NULL
              AND (w.title::text ILIKE $2 OR w.catalog_number::text ILIKE $2 OR word_similarity($1, w.title::text) > 0.45)
            ORDER BY (w.title::text ILIKE $2) DESC, word_similarity($1, w.title::text) DESC, w.id

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id FROM recordings r\n           LEFT JOIN LATERAL recording_listening(r.id) t ON true\n           WHERE r.merged_into IS NULL\n             AND EXISTS (SELECT 1 FROM recording_credits c WHERE c.recording_id = r.id AND c.person_id = $1)\n           ORDER BY coalesce(t.played, 0) DESC, r.id\n           LIMIT 100",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "recordings",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "82620369b3d68191a5e52720a6c68836b6f88e0f0051cea32c4878b722e5d2b8"
+}
