@@ -11,15 +11,17 @@
 <div class="page-header">
   {% call art_macros::art(art, "large") %}{% endcall %}
   <div class="page-header-main">
-    <p class="eyebrow">{% if work.ancestors.is_empty() %}Work{% else %}Movement{% if let Some(position) = work.position %} {{ position }}{% endif %}{% endif %}
-      {%- if let Some(number) = work.catalog_number %} · {{ number }}{% endif %}
-      {%- if work.locked %} · <span class="badge">Locked</span>{% endif %}</p>
+    {%- if !work.ancestors.is_empty() %}
+    <p class="eyebrow">Movement{% if let Some(position) = work.position %} {{ position }}{% endif %}</p>
+    {%- endif %}
     <h1>{{ work.title }}</h1>
     <p class="meta">
       {%- if work.credits.is_empty() %}No composer yet{% if can.edit %} · <a href="/work/{{ work.id }}/edit">add one</a>{% endif %}
       {%- else %}
       {%- for credit in work.credits %}{% if !loop.first %}, {% endif %}<a href="/artist/{{ credit.person }}">{{ credit.name }}</a>{% if credit.role.as_str() != "composer" %} ({{ credit.role.label()|lower }}){% endif %}{% endfor %}
-      {%- endif %}</p>
+      {%- endif %}
+      {%- if let Some(number) = work.catalog_number %}{% if !work.title.contains(number.as_str()) %}, <span class="catno">{{ number }}</span>{% endif %}{% endif %}
+      {%- if work.locked %} <span class="badge">Locked</span>{% endif %}</p>
     {% call catalog::totals_stats(work.totals) %}{% endcall %}
   </div>
   <div class="page-actions">

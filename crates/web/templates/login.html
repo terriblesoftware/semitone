@@ -1,7 +1,7 @@
 {% extends "layout.html" %}
 {% block title %}Sign in{% endblock %}
 {% block content %}
-<section class="card narrow">
+<section class="panel narrow">
   <h1>Sign in</h1>
   {%- if let Some(error) = error %}
   <p class="alert" role="alert">{{ error }}</p>

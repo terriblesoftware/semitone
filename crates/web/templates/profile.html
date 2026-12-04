@@ -38,7 +38,7 @@
 <section class="card">
   <div class="card-header">
     <h2>Recent listens</h2>
-    {%- if !listening.recent.is_empty() %}<a href="/user/{{ profile.username }}/history">Full history →</a>{% endif %}
+    {%- if !listening.recent.is_empty() %}<a href="/user/{{ profile.username }}/history">Full history</a>{% endif %}
   </div>
   {%- if listening.recent.is_empty() %}
   <div class="empty">

@@ -20,7 +20,7 @@
   {% call listens::listen_list(rows, owner, path) %}{% endcall %}
   {%- endif %}
   {%- if let Some(older) = older %}
-  <div class="card-footer"><a class="button secondary" href="{{ older }}" rel="next">Older listens →</a></div>
+  <div class="card-footer"><a class="button secondary" href="{{ older }}" rel="next">Older listens</a></div>
   {%- endif %}
 </section>
 {% endblock %}

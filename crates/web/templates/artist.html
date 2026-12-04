@@ -6,8 +6,8 @@
 <div class="page-header">
   {% call art_macros::art(art, "large round") %}{% endcall %}
   <div class="page-header-main">
-    <p class="eyebrow">Artist{% if person.locked %} · <span class="badge">Locked</span>{% endif %}</p>
     <h1>{{ person.name }}</h1>
+    {%- if person.locked %}<p class="meta"><span class="badge">Locked</span></p>{% endif %}
     {% call catalog::totals_stats(person.totals) %}{% endcall %}
   </div>
   <div class="page-actions">

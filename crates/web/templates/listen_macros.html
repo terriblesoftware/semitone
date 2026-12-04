@@ -10,9 +10,9 @@
       {%- if let Some(href) = row.recording %}<a class="row-title" href="{{ href }}">{{ row.title }}</a>{% else %}<span class="row-title">{{ row.title }}</span>{% endif %}
       <span class="row-sub">
         {%- for (href, name) in row.artists %}{% if !loop.first %}, {% endif %}<a class="quiet" href="{{ href }}">{{ name }}</a>{% endfor %}
-        {%- if let Some((href, title)) = row.work %}{% if !row.artists.is_empty() %} · {% endif %}<a class="quiet" href="{{ href }}">{{ title }}</a>{% endif %}
+        {%- if let Some((href, title)) = row.work %}<span class="visually-hidden">, </span> <a class="quiet sub-work" href="{{ href }}">{{ title }}</a>{% endif %}
         {%- if let Some((href, title)) = row.movement %} › <a class="quiet" href="{{ href }}">{{ title }}</a>{% endif %}
-        {%- if row.work.is_none() %}{% if let Some(release) = row.release %}{% if !row.artists.is_empty() %} · {% endif %}{{ release }}{% endif %}{% endif %}
+        {%- if row.work.is_none() %}{% if let Some(release) = row.release %}<span class="visually-hidden">, from </span> <cite class="release">{{ release }}</cite>{% endif %}{% endif %}
       </span>
     </div>
     <div class="row-figures">

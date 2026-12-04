@@ -34,7 +34,7 @@
 </nav>
 
 <div class="browse">
-  <form method="get" action="/browse" class="card browse-filters">
+  <form method="get" action="/browse" class="panel browse-filters">
     <input type="hidden" name="kind" value="{{ kind }}">
     {%- if let Some((name, clear)) = composer %}
     <p>Composed by <strong>{{ name }}</strong> · <a href="{{ clear }}">any composer</a></p>
