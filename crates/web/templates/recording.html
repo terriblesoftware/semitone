@@ -7,6 +7,7 @@
   {% call art_macros::art(art, "large") %}{% endcall %}
   <div class="page-header-main">
     <p class="eyebrow">Recording of <a href="/work/{{ recording.work }}">{{ recording.work_title }}</a>
+      {%- if let Some((whole, title)) = recording.whole_work %} from <a href="/work/{{ whole }}">{{ title }}</a>{% endif %}
       {%- if recording.locked %} · <span class="badge">Locked</span>{% endif %}</p>
     <h1>{{ recording.title }}</h1>
     <p class="meta">

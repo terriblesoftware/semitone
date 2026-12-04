@@ -278,10 +278,16 @@ pub async fn recording(
     let Some(r) = sqlx::query!(
         r#"SELECT r.title::text AS "title!", r.work_id, w.title::text AS "work_title!", r.locked, r.merged_into,
                   r.performance_id, p.title::text AS performance_title,
+                  root.id AS "root_id?", root.title::text AS root_title,
                   coalesce(t.played, 0) AS "played!", coalesce(t.scrobbles, 0) AS "scrobbles!"
            FROM recordings r
            JOIN works w ON w.id = r.work_id
            LEFT JOIN performances p ON p.id = r.performance_id
+           LEFT JOIN LATERAL (
+               SELECT rw.id, rw.title FROM work_ancestors a JOIN works rw ON rw.id = a.ancestor_id
+               WHERE a.work_id = r.work_id AND a.depth > 0
+               ORDER BY a.depth DESC LIMIT 1
+           ) root ON true
            LEFT JOIN LATERAL recording_listening(r.id) t ON true
            WHERE r.id = $1"#,
         id.get(),
@@ -339,6 +345,7 @@ pub async fn recording(
         title: r.title,
         work: WorkId::from_raw(r.work_id),
         work_title: r.work_title,
+        whole_work: r.root_id.map(WorkId::from_raw).zip(r.root_title),
         locked: r.locked,
         credits,
         sources,

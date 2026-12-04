@@ -1341,7 +1341,7 @@ mod listenbrainz_api {
         let performance = body(browser.get(&link).await).await;
         assert!(
             performance.contains("Wilhelm Kempff · Kempff plays Beethoven")
-                && performance.contains("you have heard 2")
+                && performance.contains("you've heard 2")
         );
         assert!(performance.contains("Allegretto"));
 

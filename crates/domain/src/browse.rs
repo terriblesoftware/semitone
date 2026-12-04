@@ -134,6 +134,8 @@ pub struct RecordingDetails {
     pub title: String,
     pub work: WorkId,
     pub work_title: String,
+    /// The whole work, when `work` is a movement of it: (id, title).
+    pub whole_work: Option<(WorkId, String)>,
     pub locked: bool,
     pub credits: Vec<PerformanceCredit>,
     pub sources: Vec<SourceLine>,

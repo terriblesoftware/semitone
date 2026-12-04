@@ -24,17 +24,16 @@
 {% block content %}
 <p class="muted"><a href="/user/{{ username }}">{{ public_name }}</a> · Comparison</p>
 <h1>You and {{ public_name }}</h1>
+{%- if let Some((percent, label)) = similarity %}
 <section class="stats">
   <div class="stat">
-    {%- if let Some((percent, label)) = similarity %}
     <span class="stat-value">{{ percent }}%</span>
     <span class="stat-label">{{ label }}: how alike your listening time is spread across artists</span>
-    {%- else %}
-    <span class="stat-value">–</span>
-    <span class="stat-label">Not enough listening to compare yet</span>
-    {%- endif %}
   </div>
 </section>
+{%- else %}
+<p class="lede">Not enough listening to compare yet: once you've both listened for a while, this shows how alike your taste is.</p>
+{%- endif %}
 <div class="rankings">
   {% call shared("Artists you share", artists) %}{% endcall %}
   {% call shared("Works you share", works) %}{% endcall %}

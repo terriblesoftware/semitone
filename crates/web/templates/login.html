@@ -20,6 +20,6 @@
   {%- if let Some(sso) = chrome.sso %}
   <p class="sso"><a class="button secondary" href="/login/oidc?next={{ next.as_str()|urlencode }}">Sign in with {{ sso }}</a></p>
   {%- endif %}
-  <p class="muted">No account yet? <a href="/register">Register</a>.</p>
+  <p class="muted form-footer">No account yet? <a href="/register">Register</a>.</p>
 </section>
 {% endblock %}

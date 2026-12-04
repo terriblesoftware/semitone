@@ -163,6 +163,13 @@ pub(super) fn performance_roles() -> Vec<Choice> {
 }
 
 /// Resolves a lookup to the entity, a redirect to its merge survivor, or 404.
+fn found<T, Id>(lookup: Lookup<T, Id>) -> Option<T> {
+    match lookup {
+        Lookup::Found(found) => Some(found),
+        _ => None,
+    }
+}
+
 pub(super) fn resolve<T, Id: std::fmt::Display>(
     lookup: Lookup<T, Id>,
     path: &str,
@@ -460,6 +467,16 @@ async fn history_page(
     let can_edit = viewer
         .as_ref()
         .is_some_and(|v| v.can(Permission::EditCatalog));
+    // The entry's current name, for the heading (merged or missing
+    // entries keep their number).
+    let catalog = app.catalog();
+    let name = match entity {
+        EntityRef::Person(id) => found(catalog.person(id).await?).map(|p| p.name),
+        EntityRef::Work(id) => found(catalog.work(id).await?).map(|w| w.title),
+        EntityRef::Recording(id) => found(catalog.recording(id).await?).map(|r| r.title),
+        EntityRef::Performance(id) => found(catalog.performance(id).await?).map(|p| p.title),
+        _ => None,
+    };
     let edits = app.catalog().history(entity).await?;
     let edits = edits
         .into_iter()
@@ -468,7 +485,10 @@ async fn history_page(
     render(&HistoryPage {
         edits,
         chrome,
-        title: format!("History of {kind} #{id}"),
+        title: match name {
+            Some(name) => format!("History of “{name}”"),
+            None => format!("History of {kind} #{id}"),
+        },
         back: entity_path(entity).unwrap_or_else(|| "/".to_owned()),
     })
 }

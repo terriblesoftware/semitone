@@ -138,6 +138,12 @@ img { max-width: 100%; }
   .nav-search { order: 3; flex-basis: 100%; max-width: none; }
   .nav-primary a { padding: var(--space-2); }
 }
+@media (max-width: 40rem) {
+  .user-chip > span:not(.art) { display: none; }
+  .user-chip { padding: 3px; }
+  .brand { font-size: var(--text-m); }
+  .nav-end .button { padding: var(--space-1) var(--space-3); }
+}
 
 .page { max-width: var(--page); margin: 0 auto; padding: var(--space-6) var(--space-4) var(--space-7); }
 .narrow { max-width: 28rem; margin-inline: auto; }
@@ -227,7 +233,7 @@ button.icon, .button.icon {
 button.icon:hover, .button.icon:hover { background: var(--surface-2); color: var(--text); }
 button.loved, button.icon.loved { color: var(--love); }
 button.loved:not(.icon) { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
-.actions { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
+.actions:not(td) { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
 .inline { display: inline; margin: 0; }
 .row-form { margin: 0; }
 
@@ -518,7 +524,6 @@ button.vote[aria-pressed="true"] { color: var(--accent); background: var(--accen
 .page-header .stats { margin: var(--space-3) 0 0; }
 .page-header .art.large { align-self: center; }
 .menu-items.menu-wide { width: min(24rem, 90vw); padding: var(--space-3); }
-.actions { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
 .page-actions.menu { align-self: center; }
 .menu-items.menu-wide { text-align: left; }
 
@@ -547,3 +552,4 @@ button.vote[aria-pressed="true"] { color: var(--accent); background: var(--accen
 @media (max-width: 40rem) {
   .profile-hero .art.large { width: 4.5rem; height: 4.5rem; font-size: 1.5rem; }
 }
+.form-footer { margin-top: var(--space-4); }

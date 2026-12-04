@@ -2,29 +2,39 @@
 {% import "catalog_macros.html" as catalog %}
 {% block title %}{{ performance.title }}{% endblock %}
 {% block content %}
-<p class="eyebrow">Performance of <a href="/work/{{ performance.work }}">{{ performance.work_title }}</a>
-  {%- if performance.locked %} · <span class="badge">Locked</span>{% endif %}</p>
-<h1>{{ performance.title }}</h1>
-{%- if performance.movement_count > 0 %}
-<p class="lede">{{ performance.recordings.len() }} of {{ performance.movement_count }} movements
-  {%- if let Some(heard) = heard %} · you have heard {{ heard }}{% endif %}</p>
-{%- endif %}
-{% call catalog::totals_stats(performance.totals) %}{% endcall %}
+<div class="page-header">
+  <div class="page-header-main">
+    <p class="eyebrow">Performance of <a href="/work/{{ performance.work }}">{{ performance.work_title }}</a>
+      {%- if performance.locked %} · <span class="badge">Locked</span>{% endif %}</p>
+    <h1>{{ performance.title }}</h1>
+    {%- if performance.movement_count > 0 %}
+    <p class="meta">{{ performance.recordings.len() }} of {{ performance.movement_count }} movements
+      {%- if let Some(heard) = heard %} · you've heard {{ heard }}{% endif %}</p>
+    {%- endif %}
+    {% call catalog::totals_stats(performance.totals) %}{% endcall %}
+  </div>
+</div>
 
 <section class="card">
   <h2>Recordings</h2>
   {%- if performance.recordings.is_empty() %}
-  <p class="muted">No recordings are grouped here yet. Group them from each recording's page.</p>
+  <p class="muted">No recordings are grouped here yet. Group one from its "Fix track info" page.</p>
   {%- else %}
-  <ol class="history">
+  <ol class="rows">
     {%- for (recording, mine) in performance.recordings.iter().zip(mine.iter()) %}
-    <li>
-      <div><a class="rank-title" href="/recording/{{ recording.id }}">{{ recording.title }}</a>
-        <span class="muted">{{ recording.work_title }}</span></div>
-      <span class="tabular history-figures">
+    <li class="row">
+      <span class="rank">{{ loop.index }}</span>
+      <div class="row-body">
+        <a class="row-title" href="/recording/{{ recording.id }}">{{ recording.title }}</a>
+        {%- if !recording.title.contains(recording.work_title.as_str()) %}<span class="row-sub">{{ recording.work_title }}</span>{% endif %}
+      </div>
+      <span class="row-figures">
         <span title="{{ recording.totals.time.exact() }}">{{ recording.totals.time }}</span>
         {%- if let Some(time) = mine %}<span class="muted">you: {{ time }}</span>{% endif %}
       </span>
+      {%- if can.edit %}
+      <div class="row-actions"><a class="button ghost small icon reveal" href="/recording/{{ recording.id }}/edit" title="Fix track info" aria-label="Fix track info for {{ recording.title }}">✎</a></div>
+      {%- endif %}
     </li>
     {%- endfor %}
   </ol>
@@ -36,7 +46,7 @@
   <p><a href="{{ path }}/history">View the edit history</a></p>
   {%- if can.edit %}
   <details class="inline-edit">
-    <summary>Title</summary>
+    <summary>Rename this performance</summary>
     <form method="post" action="/catalog/edit" class="inline-form">
       <input type="hidden" name="op" value="rename_performance">
       <input type="hidden" name="performance" value="{{ performance.id }}">
