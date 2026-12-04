@@ -1,0 +1,36 @@
+{% extends "layout.html" %}
+{%- import "catalog_macros.html" as catalog %}
+{% block title %}Edit: {{ person.name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div class="page-header-main">
+    <p class="eyebrow">Edit artist</p>
+    <h1>{{ person.name }}</h1>
+  </div>
+  <div class="page-actions">
+    <a class="button secondary" href="/artist/{{ person.id }}">View artist</a>
+    <a class="button ghost" href="/artist/{{ person.id }}/history">History</a>
+  </div>
+</div>
+{%- if !can.edit %}
+<p class="notice">{% if chrome.viewer.is_some() %}This artist is locked: only editors can change it.{% else %}<a href="/login?next={{ path|urlencode }}">Sign in</a> to edit this artist.{% endif %}</p>
+{%- endif %}
+<section class="card">
+  <div class="edit-section">
+    <h3>Name</h3>
+    <form method="post" action="/catalog/edit" class="inline-form">
+      <input type="hidden" name="op" value="rename_person">
+      <input type="hidden" name="person" value="{{ person.id }}">
+      <input type="hidden" name="from" value="{{ person.name }}">
+      <input type="hidden" name="return_to" value="{{ path }}">
+      <label class="grow">Name <input name="to" value="{{ person.name }}" maxlength="500" required{% if !can.edit %} disabled{% endif %}></label>
+      {%- if can.edit %}<button type="submit" class="secondary">Rename</button>{% endif %}
+    </form>
+  </div>
+  <div class="edit-section">
+    <h3>Credits</h3>
+    <p>Credit this artist on a work (as composer) or a recording (as performer) from that work's or recording's edit page. Two entries for the same artist? Merge them below.</p>
+  </div>
+</section>
+{% call catalog::curation_footer("artist", person.id, path, can, person.locked) %}{% endcall %}
+{% endblock %}

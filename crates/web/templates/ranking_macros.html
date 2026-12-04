@@ -1,25 +1,32 @@
+{%- import "art_macros.html" as art -%}
 {#- A ranked list of artists, works or recordings. `time_first` shows
-    listening time as the headline figure, scrobbles otherwise. #}
+    listening time as the headline figure, scrobbles otherwise; `shape` is
+    the art's shape ("round" for people). #}
 {%- macro ranking(title, rows, empty, time_first) %}
+{% call ranked(title, rows, empty, time_first, "") %}{% endcall %}
+{%- endmacro %}
+
+{%- macro ranked(title, rows, empty, time_first, shape) %}
 <section class="card ranking">
-  <h2>{{ title }}</h2>
+  <div class="card-header"><h2>{{ title }}</h2></div>
   {%- if rows.is_empty() %}
-  <p class="muted">{{ empty }}</p>
+  <p class="empty">{{ empty }}</p>
   {%- else %}
-  <ol class="rank-list">
+  <ol class="rows">
     {%- for row in rows %}
-    <li>
+    <li class="row">
       <span class="rank">{{ row.rank }}</span>
-      <div class="rank-body">
-        <a class="rank-title" href="{{ row.href }}">{{ row.title }}</a>
-        {%- if !row.subtitle.is_empty() %}<span class="muted rank-subtitle">{{ row.subtitle }}</span>{% endif %}
-        <meter value="{{ row.value }}" max="{{ row.max }}"></meter>
+      {% call art::art(row.art, shape) %}{% endcall %}
+      <div class="row-body">
+        <a class="row-title" href="{{ row.href }}">{{ row.title }}</a>
+        {%- if !row.subtitle.is_empty() %}<span class="row-sub">{{ row.subtitle }}</span>{% endif %}
+        <meter value="{{ row.value }}" max="{{ row.max }}" aria-hidden="true"></meter>
       </div>
-      <span class="rank-figures tabular">
+      <span class="row-figures">
         {%- if time_first %}
-        <strong title="{{ row.time.exact() }}">{{ row.time }}</strong><span class="muted">{{ row.scrobbles }} scr.</span>
+        <strong title="{{ row.time.exact() }}">{{ row.time }}</strong><span class="muted">{{ row.scrobbles }} scrobbles</span>
         {%- else %}
-        <strong>{{ row.scrobbles }}</strong><span class="muted" title="{{ row.time.exact() }}">{{ row.time }}</span>
+        <strong>{{ row.scrobbles }} scrobbles</strong><span class="muted" title="{{ row.time.exact() }}">{{ row.time }}</span>
         {%- endif %}
       </span>
     </li>
@@ -37,16 +44,19 @@
     <a href="{{ choice.href }}"{% if choice.selected %} aria-current="page"{% endif %}>{{ choice.label }}</a>
     {%- endfor %}
   </nav>
-  <form method="get" action="{{ c.base }}" class="range-form">
-    <input type="hidden" name="metric" value="{{ c.metric }}">
-    <label>From <input type="date" name="from" value="{{ c.from }}" required></label>
-    <label>To <input type="date" name="to" value="{{ c.to }}" required></label>
-    <button type="submit" class="secondary">Show</button>
-  </form>
   <nav class="segmented" aria-label="Rank by">
     {%- for choice in c.metrics %}
     <a href="{{ choice.href }}"{% if choice.selected %} aria-current="page"{% endif %}>{{ choice.label }}</a>
     {%- endfor %}
   </nav>
+  <details class="menu">
+    <summary class="button ghost small">Custom dates…</summary>
+    <form method="get" action="{{ c.base }}" class="menu-items range-form">
+      <input type="hidden" name="metric" value="{{ c.metric }}">
+      <label>From <input type="date" name="from" value="{{ c.from }}" required></label>
+      <label>To <input type="date" name="to" value="{{ c.to }}" required></label>
+      <button type="submit" class="small">Show</button>
+    </form>
+  </details>
 </div>
 {%- endmacro %}

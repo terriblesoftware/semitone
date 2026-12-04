@@ -149,24 +149,27 @@ fn choices<T: Copy + PartialEq>(
         .collect()
 }
 
-fn work_roles() -> Vec<Choice> {
+pub(super) fn work_roles() -> Vec<Choice> {
     choices(WorkRole::ALL, Some(WorkRole::Composer), |r| {
         (r.as_str(), r.label())
     })
 }
 
-fn performance_roles() -> Vec<Choice> {
+pub(super) fn performance_roles() -> Vec<Choice> {
     choices(PerformanceRole::ALL, Some(PerformanceRole::Primary), |r| {
         (r.as_str(), r.label())
     })
 }
 
-fn headlines(current: Headline) -> Vec<Choice> {
+pub(super) fn headlines(current: Headline) -> Vec<Choice> {
     choices(Headline::ALL, Some(current), |h| (h.as_str(), h.label()))
 }
 
 /// Resolves a lookup to the entity, a redirect to its merge survivor, or 404.
-fn resolve<T, Id: std::fmt::Display>(lookup: Lookup<T, Id>, path: &str) -> Result<T, WebError> {
+pub(super) fn resolve<T, Id: std::fmt::Display>(
+    lookup: Lookup<T, Id>,
+    path: &str,
+) -> Result<T, WebError> {
     match lookup {
         Lookup::Found(found) => Ok(found),
         Lookup::MergedInto(into) => Err(WebError::Moved(format!("/{path}/{into}"))),

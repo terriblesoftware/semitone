@@ -142,3 +142,22 @@ pub async fn loved_by(
     })
     .collect()
 }
+
+/// Which of `recordings` `user` loves.
+pub async fn loved_among(
+    executor: impl PgExecutor<'_>,
+    user: UserId,
+    recordings: &[semitone_domain::RecordingId],
+) -> Result<std::collections::HashSet<semitone_domain::RecordingId>, DbError> {
+    let ids: Vec<i64> = recordings.iter().map(|r| r.get()).collect();
+    Ok(sqlx::query_scalar!(
+        "SELECT recording_id FROM loved_recordings WHERE user_id = $1 AND recording_id = ANY($2)",
+        user.get(),
+        &ids,
+    )
+    .fetch_all(executor)
+    .await?
+    .into_iter()
+    .map(semitone_domain::RecordingId::from_raw)
+    .collect())
+}

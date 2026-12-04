@@ -348,7 +348,14 @@ async fn known_composers_headline_new_works(pool: PgPool) {
         .map(|r| r.item.name.as_str())
         .collect();
     assert_eq!(artists, ["Johann Sebastian Bach"]);
-    assert_eq!(profile.recent[0].artists, ["Johann Sebastian Bach"]);
+    assert_eq!(
+        profile.recent[0]
+            .artists
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect::<Vec<_>>(),
+        ["Johann Sebastian Bach"]
+    );
 }
 
 #[sqlx::test(migrator = "semitone_db::MIGRATOR")]

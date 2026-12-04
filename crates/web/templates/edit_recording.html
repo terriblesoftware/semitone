@@ -1,0 +1,164 @@
+{% extends "layout.html" %}
+{%- import "art_macros.html" as art %}
+{%- import "catalog_macros.html" as catalog %}
+{% block title %}Fix: {{ recording.title }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div class="page-header-main">
+    <p class="eyebrow">Fix track info</p>
+    <h1>{{ recording.title }}</h1>
+    <p class="meta">A recording of
+      {%- if let Some((id, title, position)) = piece.movement %}
+      {% if let Some(position) = position %}movement {{ position }}, {% endif %}<a href="/work/{{ id }}">{{ title }}</a>, of
+      {%- endif %}
+      <a href="/work/{{ piece.whole.id }}">{{ piece.whole.title }}</a></p>
+  </div>
+  <div class="page-actions">
+    <a class="button secondary" href="/recording/{{ recording.id }}">View recording</a>
+    <a class="button ghost" href="/recording/{{ recording.id }}/history">History</a>
+  </div>
+</div>
+
+{%- if !can.edit %}
+<p class="notice">{% if chrome.viewer.is_some() %}This recording is locked: only editors can change it.{% else %}<a href="/login?next={{ path|urlencode }}">Sign in</a> to fix this track's information. Anyone can, and every change can be undone.{% endif %}</p>
+{%- endif %}
+
+<section class="card">
+  <div class="edit-section">
+    <h3>Who composed the piece?</h3>
+    <p>Composers belong to the whole work, <a href="/work/{{ piece.whole.id }}">{{ piece.whole.title }}</a>, so this applies to all its recordings.</p>
+    {%- let composers = piece.composers() %}
+    {%- if composers.is_empty() %}<p class="faint">No composer yet.</p>{% endif %}
+    <ul class="credit-list">
+      {%- for credit in composers %}
+      <li class="credit"><a class="quiet" href="/artist/{{ credit.person }}">{{ credit.name }}</a>
+        {%- if can.edit %}
+        <form method="post" action="/catalog/edit" class="inline">
+          <input type="hidden" name="op" value="remove_work_credit">
+          <input type="hidden" name="work" value="{{ piece.whole.id }}">
+          <input type="hidden" name="person" value="{{ credit.person }}">
+          <input type="hidden" name="role" value="composer">
+          <input type="hidden" name="return_to" value="{{ path }}">
+          <button type="submit" class="icon small" aria-label="Remove {{ credit.name }} as composer" title="Remove">×</button>
+        </form>
+        {%- endif %}
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- if can.edit %}
+    <form method="post" action="/catalog/edit" class="form compact">
+      <input type="hidden" name="op" value="add_work_credit">
+      <input type="hidden" name="work" value="{{ piece.whole.id }}">
+      <input type="hidden" name="role" value="composer">
+      <input type="hidden" name="return_to" value="{{ path }}">
+      {% call art::picker("artist", "person", "Add a composer", "Start typing a name…") %}{% endcall %}
+      <div><button type="submit">Add composer</button></div>
+    </form>
+    {%- endif %}
+  </div>
+
+  <div class="edit-section">
+    <h3>Whose name does this piece count towards?</h3>
+    <p>Your rankings credit listening to the work's "artist": its composer (usual for classical music) or its performers (usual for everything else).</p>
+    <form method="post" action="/catalog/edit" class="form compact">
+      <input type="hidden" name="op" value="set_headline">
+      <input type="hidden" name="work" value="{{ piece.whole.id }}">
+      <input type="hidden" name="from" value="{{ piece.whole.headline.as_str() }}">
+      <input type="hidden" name="return_to" value="{{ path }}">
+      <fieldset class="choices"{% if !can.edit %} disabled{% endif %}>
+        <legend class="visually-hidden">Count listening towards</legend>
+        <label class="choice"><input type="radio" name="to" value="composer"{% if piece.by_composer() %} checked{% endif %}> The composer{% if !piece.composers().is_empty() %}<span class="muted"> ({% for c in piece.composers() %}{% if !loop.first %}, {% endif %}{{ c.name }}{% endfor %})</span>{% endif %}</label>
+        <label class="choice"><input type="radio" name="to" value="performer"{% if !piece.by_composer() %} checked{% endif %}> The performers</label>
+      </fieldset>
+      {%- if can.edit %}<div><button type="submit" class="secondary">Save</button></div>{% endif %}
+    </form>
+  </div>
+
+  <div class="edit-section">
+    <h3>Who performs it?</h3>
+    <p>The people and ensembles on this recording.</p>
+    {%- if recording.credits.is_empty() %}<p class="faint">No performers yet.</p>{% endif %}
+    <ul class="credit-list">
+      {%- for credit in recording.credits %}
+      <li class="credit"><a class="quiet" href="/artist/{{ credit.person }}">{{ credit.name }}</a> <span class="role">{{ credit.role.label() }}</span>
+        {%- if can.edit %}
+        <form method="post" action="/catalog/edit" class="inline">
+          <input type="hidden" name="op" value="remove_recording_credit">
+          <input type="hidden" name="recording" value="{{ recording.id }}">
+          <input type="hidden" name="person" value="{{ credit.person }}">
+          <input type="hidden" name="role" value="{{ credit.role.as_str() }}">
+          <input type="hidden" name="return_to" value="{{ path }}">
+          <button type="submit" class="icon small" aria-label="Remove {{ credit.name }}" title="Remove">×</button>
+        </form>
+        {%- endif %}
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- if can.edit %}
+    <form method="post" action="/catalog/edit" class="form compact">
+      <input type="hidden" name="op" value="add_recording_credit">
+      <input type="hidden" name="recording" value="{{ recording.id }}">
+      <input type="hidden" name="return_to" value="{{ path }}">
+      {% call art::picker("artist", "person", "Add a performer", "Start typing a name…") %}{% endcall %}
+      <label>As
+        <select name="role">
+          {%- for choice in roles %}<option value="{{ choice.value }}"{% if choice.selected %} selected{% endif %}>{{ choice.label }}</option>{% endfor %}
+        </select>
+      </label>
+      <div><button type="submit">Add performer</button></div>
+    </form>
+    {%- endif %}
+  </div>
+
+  <div class="edit-section">
+    <h3>Which piece is this?</h3>
+    <p>Currently {% if let Some((_, title, _)) = piece.movement %}the movement “{{ title }}” of{% else %}the whole work{% endif %} “{{ piece.whole.title }}”. If the track was matched to the wrong piece, or should be a movement of a larger work, choose the right one.</p>
+    {%- if can.edit %}
+    <form method="post" action="/catalog/edit" class="form compact">
+      <input type="hidden" name="op" value="move_recording">
+      <input type="hidden" name="recording" value="{{ recording.id }}">
+      <input type="hidden" name="from" value="{{ recording.work }}">
+      <input type="hidden" name="return_to" value="{{ path }}">
+      {% call art::picker("work", "to", "The right work or movement", "Start typing a title…") %}{% endcall %}
+      <div><button type="submit" class="secondary">Move recording</button></div>
+    </form>
+    <p class="hint">Missing movements? <a href="/work/{{ piece.whole.id }}/edit">Add them to the work</a>.</p>
+    {%- endif %}
+  </div>
+
+  {%- if !performances.is_empty() || piece.movement.is_some() %}
+  <div class="edit-section">
+    <h3>Which performance is it part of?</h3>
+    <p>A performance groups one rendition's movements, so whole performances can be compared.</p>
+    <form method="post" action="/catalog/edit" class="form compact">
+      <input type="hidden" name="op" value="set_performance">
+      <input type="hidden" name="recording" value="{{ recording.id }}">
+      <input type="hidden" name="from" value="{% if let Some((performance, _)) = recording.performance %}{{ performance }}{% endif %}">
+      <input type="hidden" name="return_to" value="{{ path }}">
+      <fieldset class="choices"{% if !can.edit %} disabled{% endif %}>
+        <legend class="visually-hidden">Performance</legend>
+        {%- for performance in performances %}
+        <label class="choice"><input type="radio" name="to" value="{{ performance.id }}"{% if let Some((current, _)) = recording.performance %}{% if *current == performance.id %} checked{% endif %}{% endif %}> {{ performance.title }}</label>
+        {%- endfor %}
+        <label class="choice"><input type="radio" name="to" value=""{% if recording.performance.is_none() %} checked{% endif %}> None</label>
+      </fieldset>
+      {%- if can.edit %}<div class="actions"><button type="submit" class="secondary">Save</button><a href="/work/{{ piece.whole.id }}/edit#performances">Create a performance…</a></div>{% endif %}
+    </form>
+  </div>
+  {%- endif %}
+
+  <div class="edit-section">
+    <h3>Title</h3>
+    <form method="post" action="/catalog/edit" class="inline-form">
+      <input type="hidden" name="op" value="rename_recording">
+      <input type="hidden" name="recording" value="{{ recording.id }}">
+      <input type="hidden" name="from" value="{{ recording.title }}">
+      <input type="hidden" name="return_to" value="{{ path }}">
+      <label class="grow">Recording title <input name="to" value="{{ recording.title }}" maxlength="500" required{% if !can.edit %} disabled{% endif %}></label>
+      {%- if can.edit %}<button type="submit" class="secondary">Rename</button>{% endif %}
+    </form>
+  </div>
+</section>
+
+{% call catalog::curation_footer("recording", recording.id, path, can, recording.locked) %}{% endcall %}
+{% endblock %}

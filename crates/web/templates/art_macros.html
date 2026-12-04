@@ -1,0 +1,16 @@
+{#- Cover art, or initials on a tint. `class` adds size/shape (e.g. "round", "large"). -#}
+{%- macro art(a, class) %}<span class="art {{ a.hue }} {{ class }}" aria-hidden="true">{% if let Some(src) = a.image %}<img src="{{ src }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}{{ a.initials }}{% endif %}</span>{%- endmacro %}
+
+{#- A search-as-you-type picker for `kind` (artist, work, recording) that
+    submits the chosen id as `field`. Without JavaScript the box accepts a
+    pasted page link or id instead. -#}
+{%- macro picker(kind, field, label, placeholder) %}
+<div class="picker">
+  <label>{{ label }}
+    <input type="search" name="{{ field }}_query" placeholder="{{ placeholder }}" autocomplete="off"
+           hx-get="/pick/{{ kind }}?field={{ field }}" hx-trigger="input changed delay:250ms, search"
+           hx-target="next .picker-results" hx-swap="innerHTML">
+  </label>
+  <div class="picker-results" aria-live="polite"></div>
+</div>
+{%- endmacro %}

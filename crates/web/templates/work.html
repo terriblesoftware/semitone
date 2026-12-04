@@ -11,6 +11,7 @@
 <div class="title-row">
   <h1>{{ work.title }}</h1>
   {%- if let Some(love) = love %}{{ love|safe }}{% endif %}
+  <a class="button secondary small" href="/work/{{ work.id }}/edit">Edit work</a>
 </div>
 {%- if !work.credits.is_empty() %}
 <p class="lede">

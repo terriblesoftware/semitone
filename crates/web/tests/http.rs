@@ -450,7 +450,7 @@ async fn profiles_render_rankings_and_period_controls(pool: PgPool) {
             .await,
     )
     .await;
-    assert!(page.contains("Top artists"));
+    assert!(page.contains("Top listening"));
     assert!(
         page.contains(
             r#"href="/user/listener?period=7d&#38;metric=scrobbles" aria-current="page""#
@@ -741,6 +741,92 @@ mod catalog_pages {
             body(browser.get("/edit/recent").await)
                 .await
                 .contains("Goldberg Variations, BWV 988")
+        );
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn fixing_track_info_with_pickers(pool: PgPool) {
+        use semitone_domain::catalog::PersonName;
+        let piece = work(&pool, "Goldberg Variations").await;
+        let recording =
+            catalog::insert_recording(&pool, piece, &Title::parse("Aria").unwrap(), None)
+                .await
+                .unwrap();
+        let bach = catalog::insert_person(
+            &pool,
+            &PersonName::parse("Johann Sebastian Bach").unwrap(),
+            None,
+        )
+        .await
+        .unwrap();
+        let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+        let path = format!("/recording/{recording}/edit");
+
+        // Signed out: the questions and answers, but no controls.
+        let page = body(browser.get(&path).await).await;
+        assert!(page.contains("Who composed the piece?") && page.contains("Sign in"));
+        assert!(!page.contains(r#"hx-get="/pick/"#));
+
+        register(&mut browser, "editor", "").await;
+        let page = body(browser.get(&path).await).await;
+        assert!(page.contains(r#"hx-get="/pick/artist?field=person""#));
+
+        // Typing a name offers matching artists as choices for the form.
+        let found = body(
+            browser
+                .get("/pick/artist?field=person&person_query=bach")
+                .await,
+        )
+        .await;
+        assert!(found.contains(&format!(r#"name="person" value="{bach}""#)));
+        assert!(found.contains("Johann Sebastian Bach"));
+        let none = body(
+            browser
+                .get("/pick/artist?field=person&person_query=zzz")
+                .await,
+        )
+        .await;
+        assert!(none.contains("No matches"));
+        assert_eq!(
+            browser.get("/pick/artist?field=bad%20field").await.status(),
+            StatusCode::BAD_REQUEST
+        );
+
+        // Choosing one and submitting credits the composer.
+        let saved = browser
+            .post_form(
+                "/catalog/edit",
+                &[
+                    ("op", "add_work_credit"),
+                    ("work", &piece.to_string()),
+                    ("role", "composer"),
+                    ("person_query", "bach"),
+                    ("person", &bach.to_string()),
+                    ("return_to", &path),
+                ],
+            )
+            .await;
+        assert_eq!(location(&saved), path);
+        let page = body(browser.get(&path).await).await;
+        assert!(page.contains("Saved.") && page.contains(">Johann Sebastian Bach</a>"));
+
+        // Without a choice, unmatched typed text is refused with a hint.
+        browser
+            .post_form(
+                "/catalog/edit",
+                &[
+                    ("op", "add_work_credit"),
+                    ("work", &piece.to_string()),
+                    ("role", "composer"),
+                    ("person_query", "bach"),
+                    ("return_to", &path),
+                ],
+            )
+            .await;
+        assert!(
+            body(browser.get(&path).await)
+                .await
+                .contains("Choose one of the suggestions")
         );
     }
 
@@ -1307,8 +1393,10 @@ mod listenbrainz_api {
                 .await,
         )
         .await;
+        // Recent listens show everything; the rankings only the chosen day.
+        let rankings = &day[day.find("Top listening").unwrap()..];
         assert!(
-            day.contains(">Glenn Gould</a>") && !day.contains(">Hilary Hahn</a>"),
+            rankings.contains(">Glenn Gould</a>") && !rankings.contains(">Hilary Hahn</a>"),
             "only the chosen day"
         );
         assert!(day.contains(r#"name="from" value="2023-11-14""#));
@@ -1442,6 +1530,67 @@ mod listenbrainz_api {
                 .await
                 .contains("Every track is matched.")
         );
+    }
+
+    #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+    async fn listens_are_linked_and_only_their_owner_deletes_them(pool: PgPool) {
+        let other_pool = pool.clone();
+        let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+        register(&mut browser, "listener", "").await;
+        browser
+            .post_form("/settings/tokens", &[("name", "test")])
+            .await;
+        let settings = body(browser.get("/settings").await).await;
+        let start = settings.find("smt_").unwrap();
+        let token = settings[start..start + 47].to_owned();
+        let listen = json!({ "listen_type": "single", "payload": [{ "listened_at": 1_700_000_000,
+            "track_metadata": { "artist_name": "Glenn Gould", "track_name": "Aria", "additional_info": { "duration_ms": 184_000 } } }] });
+        api(
+            &mut browser,
+            "POST",
+            "/1/submit-listens",
+            Some(&token),
+            listen,
+        )
+        .await;
+
+        let history = body(browser.get("/user/listener/history").await).await;
+        assert!(
+            history.contains(r#"href="/artist/"#)
+                && history.contains(r#"class="row-title" href="/recording/"#)
+        );
+        assert!(history.contains("Delete this listen") && history.contains("Fix track info"));
+        let at = history.find("/listens/").unwrap() + "/listens/".len();
+        let id: String = history[at..]
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
+
+        // Someone else sees the row, but cannot delete it.
+        let mut other = Browser::new(other_pool, RegistrationPolicy::Open).await;
+        register(&mut other, "someone", "").await;
+        assert!(
+            !body(other.get("/user/listener/history").await)
+                .await
+                .contains("Delete this listen")
+        );
+        let forbidden = other
+            .post_form(&format!("/user/listener/listens/{id}/delete"), &[])
+            .await;
+        assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+        let deleted = browser
+            .post_form(
+                &format!("/user/listener/listens/{id}/delete"),
+                &[("return_to", "/user/listener/history")],
+            )
+            .await;
+        assert_eq!(
+            deleted.headers()[header::LOCATION],
+            "/user/listener/history"
+        );
+        let history = body(browser.get("/user/listener/history").await).await;
+        assert!(history.contains("Listen deleted.") && history.contains("No listens here."));
     }
 
     #[sqlx::test(migrator = "semitone_db::MIGRATOR")]

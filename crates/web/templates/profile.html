@@ -1,91 +1,80 @@
 {% extends "layout.html" %}
+{%- import "art_macros.html" as art %}
+{%- import "ranking_macros.html" as rankings %}
+{%- import "listen_macros.html" as listens %}
 {% block title %}{{ profile.public_name }}{% endblock %}
 
-{%- import "ranking_macros.html" as rankings %}
-
 {% block content %}
-<section class="profile-header">
-  <div>
-    <h1>{{ profile.public_name }}</h1>
-    <p class="muted">
-      {%- if profile.has_display_name %}@{{ profile.username }} · {% endif -%}
-      Listening since {{ profile.joined }}
+<section class="profile-hero">
+  {% call art::art(art, "large round") %}{% endcall %}
+  <div class="page-header-main">
+    <h1>{{ profile.public_name }}
       {%- if let Some(badge) = profile.role_badge %} <span class="badge">{{ badge }}</span>{% endif %}
-      {%- if profile.disabled %} <span class="badge danger">Disabled</span>{% endif %}
-    </p>
+      {%- if profile.disabled %} <span class="badge danger">Disabled</span>{% endif %}</h1>
+    <p class="meta">{% if profile.has_display_name %}@{{ profile.username }} · {% endif %}listening since {{ profile.joined }}</p>
+    <div class="profile-stats">
+      <div class="stat"><span class="stat-value" title="{{ listening.lifetime.time.exact() }}">{{ listening.lifetime.time }}</span><span class="stat-label">listened</span></div>
+      <div class="stat"><span class="stat-value">{{ listening.lifetime.scrobbles }}</span><span class="stat-label">scrobbles</span></div>
+    </div>
   </div>
-  <nav class="report-steps">
-    <a class="button secondary" href="/user/{{ profile.username }}/reports">Reports</a>
-    {%- if let Some(bookmark) = bookmark %}
+  <div class="page-actions">
+    {%- if is_own %}
+    <a class="button secondary" href="/settings">Settings</a>
+    {%- else if let Some(bookmark) = bookmark %}
     <a class="button secondary" href="/user/{{ profile.username }}/compare">Compare with you</a>
     {{ bookmark|safe }}
     {%- endif %}
-    {%- if is_own %}
-    <a class="button secondary" href="/settings">Settings</a>
-    {%- endif %}
-  </nav>
+  </div>
 </section>
+
+<nav class="tabs" aria-label="{{ profile.public_name }}">
+  <a href="/user/{{ profile.username }}" aria-current="page">Overview</a>
+  <a href="/user/{{ profile.username }}/history">History</a>
+  <a href="/user/{{ profile.username }}/reports">Reports</a>
+</nav>
 
 {% include "now_playing.html" %}
 
-<section class="stats">
-  <div class="stat">
-    <span class="stat-value" title="{{ listening.lifetime.time.exact() }}">{{ listening.lifetime.time }}</span>
-    <span class="stat-label">listened in total</span>
+<section class="card">
+  <div class="card-header">
+    <h2>Recent listens</h2>
+    {%- if !listening.recent.is_empty() %}<a href="/user/{{ profile.username }}/history">Full history →</a>{% endif %}
   </div>
-  <div class="stat">
-    <span class="stat-value">{{ listening.lifetime.scrobbles }}</span>
-    <span class="stat-label">scrobbles in total</span>
+  {%- if listening.recent.is_empty() %}
+  <div class="empty">
+    <p>No listens yet.</p>
+    {%- if is_own %}<a class="button" href="/settings">Connect a music service</a>{% endif %}
   </div>
-  <div class="stat">
-    <span class="stat-value" title="{{ listening.totals.time.exact() }}">{{ listening.totals.time }}</span>
-    <span class="stat-label">{{ listening.period|lower }}</span>
-  </div>
+  {%- else %}
+  {% call listens::listen_list(listening.recent, listen_owner, profile_path) %}{% endcall %}
+  {%- endif %}
 </section>
 
+<div class="card-header">
+  <h2>Top listening <span class="muted">· {{ listening.period }} · <span title="{{ listening.totals.time.exact() }}">{{ listening.totals.time }}</span></span></h2>
+</div>
 {% call rankings::span_controls(controls) %}{% endcall %}
-
 <div class="rankings">
-  {% call rankings::ranking("Top artists", listening.artists, "No listening in this period.", listening.metric_is_time) %}{% endcall %}
-  {% call rankings::ranking("Top works", listening.works, "No listening in this period.", listening.metric_is_time) %}{% endcall %}
-  {% call rankings::ranking("Top recordings", listening.recordings, "No listening in this period.", listening.metric_is_time) %}{% endcall %}
+  {% call rankings::ranked("Artists", listening.artists, "Nothing in this period.", listening.metric_is_time, "round") %}{% endcall %}
+  {% call rankings::ranked("Works", listening.works, "Nothing in this period.", listening.metric_is_time, "") %}{% endcall %}
+  {% call rankings::ranked("Recordings", listening.recordings, "Nothing in this period.", listening.metric_is_time, "") %}{% endcall %}
 </div>
 
 {%- if !loved.is_empty() %}
 <section class="card">
-  <h2>Loved</h2>
-  <ul class="history">
+  <div class="card-header"><h2>Loved</h2></div>
+  <ul class="rows">
     {%- for entry in loved %}
-    <li>
-      <div><a class="rank-title" href="{{ entry.href }}">{{ entry.title }}</a>
-        <span class="muted">{{ entry.kind }}{% if !entry.artists.is_empty() %} · {{ entry.artists }}{% endif %}</span></div>
+    <li class="row">
+      <span class="art {{ entry.art.hue }}" aria-hidden="true">{{ entry.art.initials }}</span>
+      <div class="row-body">
+        <a class="row-title" href="{{ entry.href }}">{{ entry.title }}</a>
+        <span class="row-sub">{{ entry.kind }}{% if !entry.artists.is_empty() %} · {{ entry.artists }}{% endif %}</span>
+      </div>
+      <span class="love-mark" aria-label="Loved">♥</span>
     </li>
     {%- endfor %}
   </ul>
 </section>
 {%- endif %}
-
-<section class="card">
-  <h2>Recent listens</h2>
-  {%- if listening.recent.is_empty() %}
-  <p class="muted">No listens yet.
-    {%- if is_own %} <a href="/settings">Connect Spotify</a> to start tracking.{% endif %}</p>
-  {%- else %}
-  <ul class="history">
-    {%- for listen in listening.recent %}
-    <li>
-      <div>
-        <span class="rank-title">{{ listen.title }}</span>
-        <span class="muted">{{ listen.artists }}{% if let Some(release) = listen.release %} · {{ release }}{% endif %}</span>
-      </div>
-      <span class="tabular history-figures">
-        <span title="{{ listen.played.exact() }}">{{ listen.played }}</span>
-        {%- if listen.scrobbled %} <span class="badge ok" title="Counted as a scrobble">✓</span>{% endif %}
-        <span class="muted">{{ listen.when }}</span>
-      </span>
-    </li>
-    {%- endfor %}
-  </ul>
-  {%- endif %}
-</section>
 {% endblock %}

@@ -14,7 +14,7 @@ use semitone_domain::{
 
 use tower_sessions::Session;
 
-use crate::{WebState, auth::Viewer, error::WebError, flash::Flash};
+use crate::{WebState, art::Art, auth::Viewer, error::WebError, flash::Flash};
 
 /// Layout data for a full page. Every page template has a `chrome` field.
 #[derive(Debug, Clone)]
@@ -28,12 +28,16 @@ pub(crate) struct Chrome {
     pub(crate) asset_version: &'static str,
     /// The OpenID provider's name, when signing in with one is possible.
     pub(crate) sso: Option<String>,
+    /// The requested path, to mark where the visitor is in the navigation.
+    pub(crate) path: String,
 }
 
 /// The signed-in visitor, as the navigation bar needs them.
 #[derive(Debug, Clone)]
 pub(crate) struct NavViewer {
     pub(crate) username: String,
+    pub(crate) public_name: String,
+    pub(crate) art: Art,
     pub(crate) is_admin: bool,
 }
 
@@ -42,13 +46,21 @@ impl Chrome {
         Self {
             viewer: viewer.map(|user| NavViewer {
                 username: user.username.to_string(),
+                public_name: user.public_name().to_owned(),
+                art: Art::named(user.public_name()),
                 is_admin: user.can(Permission::ManageUsers),
             }),
             flash: None,
             time_zone: viewer.map_or_else(TimeZoneName::utc, |user| user.time_zone.clone()),
             asset_version: env!("CARGO_PKG_VERSION"),
             sso: None,
+            path: String::new(),
         }
+    }
+
+    /// Whether the page is in the site section at `prefix` (for `aria-current`).
+    pub(crate) fn in_section(&self, prefix: &str) -> bool {
+        self.path == prefix || self.path.starts_with(&format!("{prefix}/"))
     }
 }
 
@@ -59,6 +71,7 @@ impl FromRequestParts<WebState> for Chrome {
         let Viewer(user) = Viewer::from_request_parts(parts, state).await?;
         let mut chrome = Self::for_viewer(user.as_ref());
         chrome.sso = state.config.oidc.as_ref().map(|sso| sso.label.clone());
+        chrome.path = parts.uri.path().to_owned();
         // Only full pages show (and so consume) flash messages.
         if let Some(session) = parts.extensions.get::<Session>() {
             chrome.flash = Flash::take(session).await?;

@@ -12,17 +12,18 @@ use semitone_domain::{
     account::{Role, User, Username},
     listening::ListeningTime,
     love::{LoveTarget, Loved},
-    stats::{DateRange, Metric, NowPlaying, Period, RecentListen, Span, Totals},
-    time_zone::TimeZoneName,
+    stats::{DateRange, Metric, NowPlaying, Period, Span, Totals},
 };
 use serde::Deserialize;
 
 use super::{
+    listens::ListenRow,
     people::BookmarkButton,
     ranking::{self, RankRow, rank_rows, titled},
 };
 use crate::{
     WebState,
+    art::Art,
     auth::Viewer,
     error::WebError,
     format,
@@ -45,6 +46,10 @@ struct ProfilePage {
     chrome: Chrome,
     profile: ProfileView,
     is_own: bool,
+    /// The owner's username when they are the viewer (enables listen actions).
+    listen_owner: Option<String>,
+    art: Art,
+    profile_path: String,
     now_playing: NowPlayingPanel,
     listening: ListeningView,
     controls: SpanControls,
@@ -55,6 +60,7 @@ struct ProfilePage {
 
 /// A loved recording or work.
 struct LovedRow {
+    art: Art,
     href: String,
     title: String,
     artists: String,
@@ -64,6 +70,7 @@ struct LovedRow {
 impl LovedRow {
     fn new(loved: Loved) -> Self {
         Self {
+            art: Art::named(&loved.title),
             href: format!("/{}/{}", loved.target.kind(), loved.target.id()),
             kind: match loved.target {
                 LoveTarget::Recording(_) => "Recording",
@@ -151,20 +158,11 @@ struct ListeningView {
     artists: Vec<RankRow>,
     works: Vec<RankRow>,
     recordings: Vec<RankRow>,
-    recent: Vec<RecentRow>,
-}
-
-struct RecentRow {
-    title: String,
-    artists: String,
-    release: Option<String>,
-    when: String,
-    played: ListeningTime,
-    scrobbled: bool,
+    recent: Vec<ListenRow>,
 }
 
 impl ListeningView {
-    fn new(profile: ListeningProfile, zone: &TimeZoneName) -> Self {
+    fn new(profile: ListeningProfile, recent: Vec<ListenRow>) -> Self {
         let metric = profile.metric;
         Self {
             period: profile.span.to_string(),
@@ -174,24 +172,7 @@ impl ListeningView {
             artists: rank_rows(profile.top_artists, metric, ranking::artist),
             works: rank_rows(profile.top_works, metric, titled("work")),
             recordings: rank_rows(profile.top_recordings, metric, titled("recording")),
-            recent: profile
-                .recent
-                .into_iter()
-                .map(|listen| RecentRow::new(listen, zone))
-                .collect(),
-        }
-    }
-}
-
-impl RecentRow {
-    fn new(listen: RecentListen, zone: &TimeZoneName) -> Self {
-        Self {
-            title: listen.title,
-            artists: listen.artists.join(", "),
-            release: listen.release,
-            when: format::date_time(listen.started_at, zone),
-            played: listen.played,
-            scrobbled: listen.scrobbled,
+            recent,
         }
     }
 }
@@ -301,6 +282,7 @@ pub(super) async fn visible_user(
 async fn page(
     State(app): State<App>,
     Viewer(viewer): Viewer,
+    chrome: Chrome,
     Path(handle): Path<String>,
     Query(query): Query<ProfileQuery>,
 ) -> Result<Response, WebError> {
@@ -311,7 +293,7 @@ async fn page(
     }
 
     let (span, metric) = query.selection();
-    let (listening, now, loved) = tokio::try_join!(
+    let (mut listening, now, loved) = tokio::try_join!(
         app.stats().profile(&user, span, metric),
         app.stats().now_playing(&user),
         app.loves().loved_by(&user),
@@ -319,11 +301,18 @@ async fn page(
     let bookmark = BookmarkButton::for_viewer(&app, viewer.as_ref(), &user).await?;
     let controls = SpanControls::new(&format!("/user/{}", user.username), span, metric);
 
-    let chrome = Chrome::for_viewer(viewer.as_ref());
+    let recent = std::mem::take(&mut listening.recent);
+    let recent = ListenRow::for_viewer(&app, viewer.as_ref(), recent, &chrome.time_zone).await?;
     render(&ProfilePage {
-        listening: ListeningView::new(listening, &chrome.time_zone),
+        listening: ListeningView::new(listening, recent),
+        art: Art::named(user.public_name()),
         chrome,
         is_own: viewer.as_ref().is_some_and(|v| v.id == user.id),
+        listen_owner: viewer
+            .as_ref()
+            .filter(|v| v.id == user.id)
+            .map(|v| v.username.to_string()),
+        profile_path: format!("/user/{}", user.username),
         profile: ProfileView::new(&user),
         now_playing: NowPlayingPanel::new(&user, now),
         loved: loved.into_iter().map(LovedRow::new).collect(),

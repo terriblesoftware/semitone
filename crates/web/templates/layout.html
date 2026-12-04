@@ -1,3 +1,4 @@
+{%- import "art_macros.html" as art -%}
 <!doctype html>
 <html lang="en">
 <head>
@@ -11,34 +12,42 @@
   <script src="/static/htmx.min.js?v={{ chrome.asset_version }}" defer></script>
 </head>
 <body>
+  <a class="visually-hidden" href="#main">Skip to content</a>
   <header class="site-header">
-    <nav class="nav">
-      <a class="brand" href="/">Semitone</a>
+    <nav class="nav" aria-label="Main">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">♯</span>Semitone</a>
+      <div class="nav-primary">
+        <a href="/browse"{% if chrome.in_section("/browse") %} aria-current="page"{% endif %}>Browse</a>
+        <a href="/charts"{% if chrome.in_section("/charts") %} aria-current="page"{% endif %}>Charts</a>
+      </div>
       <form class="nav-search" method="get" action="/search" role="search">
-        <input type="search" name="q" placeholder="Search artists, works, recordings" aria-label="Search" minlength="2">
+        <input type="search" name="q" placeholder="Search artists, works, recordings…" aria-label="Search the catalog" minlength="2">
       </form>
-      <div class="nav-links">
-        <a href="/browse">Browse</a>
-        <a href="/charts">Charts</a>
+      <div class="nav-end">
         {%- if let Some(viewer) = chrome.viewer %}
-        <a href="/user/{{ viewer.username }}">{{ viewer.username }}</a>
-        <a href="/bookmarks">Bookmarks</a>
-        {%- if viewer.is_admin %}
-        <a href="/admin">Admin</a>
-        {%- endif %}
-        <a href="/edit/recent">Changes</a>
-        <a href="/settings">Settings</a>
-        <form method="post" action="/logout" class="inline">
-          <button type="submit" class="link">Sign out</button>
-        </form>
+        <details class="menu">
+          <summary class="user-chip" aria-label="Your account">{% call art::art(viewer.art, "round") %}{% endcall %}<span>{{ viewer.public_name }}</span></summary>
+          <div class="menu-items">
+            <a href="/user/{{ viewer.username }}">Your profile</a>
+            <a href="/user/{{ viewer.username }}/history">Listening history</a>
+            <a href="/user/{{ viewer.username }}/reports">Reports</a>
+            <a href="/bookmarks">Bookmarks</a>
+            <hr>
+            <a href="/edit/recent">Catalog changes</a>
+            {%- if viewer.is_admin %}<a href="/admin">Administration</a>{% endif %}
+            <a href="/settings">Settings</a>
+            <hr>
+            <form method="post" action="/logout"><button type="submit">Sign out</button></form>
+          </div>
+        </details>
         {%- else %}
-        <a href="/login">Sign in</a>
+        <a class="nav-link" href="/login">Sign in</a>
         <a class="button" href="/register">Register</a>
         {%- endif %}
       </div>
     </nav>
   </header>
-  <main class="page">
+  <main class="page" id="main">
     {%- if let Some(flash) = chrome.flash %}
     <p class="{{ flash.class() }}" role="status">{{ flash.message }}</p>
     {%- endif %}

@@ -1,0 +1,12 @@
+{%- import "art_macros.html" as art -%}
+{%- if options.is_empty() %}
+{%- if searched %}<p class="pick-empty muted">No matches. Try fewer words, or paste a page link.</p>{% endif %}
+{%- else %}
+{%- for option in options %}
+<label class="pick">
+  <input type="radio" name="{{ field }}" value="{{ option.id }}" required{% if loop.first %} checked{% endif %}>
+  {% call art::art(option.art, "small") %}{% endcall %}
+  <span class="pick-label">{{ option.label }}{% if !option.detail.is_empty() %}<span class="muted"> · {{ option.detail }}</span>{% endif %}</span>
+</label>
+{%- endfor %}
+{%- endif %}

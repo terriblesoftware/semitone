@@ -176,3 +176,19 @@ pub async fn store_session(
     }
     Ok(())
 }
+
+/// Deletes `user`'s listen `listen`; `false` if they have no such listen.
+pub async fn delete(
+    executor: impl PgExecutor<'_>,
+    user: UserId,
+    listen: ListenId,
+) -> Result<bool, DbError> {
+    let result = sqlx::query!(
+        "DELETE FROM listens WHERE id = $1 AND user_id = $2",
+        listen.get(),
+        user.get()
+    )
+    .execute(executor)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}

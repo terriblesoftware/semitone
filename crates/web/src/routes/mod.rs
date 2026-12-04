@@ -7,10 +7,13 @@ mod catalog;
 mod charts;
 mod connections;
 mod curation;
+mod editing;
 mod export;
 mod home;
+mod listens;
 mod loves;
 mod people;
+mod pick;
 mod profile;
 mod ranking;
 mod reports;
@@ -37,9 +40,12 @@ pub(crate) fn router() -> Router<WebState> {
         .merge(charts::routes())
         .merge(browse::routes())
         .merge(loves::routes())
+        .merge(listens::routes())
         .merge(people::routes())
         .merge(tags::routes())
         .merge(sso::routes())
+        .merge(pick::routes())
+        .merge(editing::routes())
         .merge(admin::routes())
         .merge(assets::routes())
         .merge(crate::api::routes())

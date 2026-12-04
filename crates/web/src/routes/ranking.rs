@@ -1,6 +1,7 @@
 //! Ranked lists of artists, works and recordings, shared by profiles,
 //! reports and charts (rendered by `ranking_macros.html`).
 
+use crate::art::Art;
 use semitone_domain::{
     listening::{ListeningTime, ScrobbleCount},
     stats::{ArtistEntry, Metric, Ranked, TitledEntry, Totals},
@@ -8,6 +9,7 @@ use semitone_domain::{
 
 pub(super) struct RankRow {
     pub(super) rank: usize,
+    pub(super) art: Art,
     /// The entry's catalog page.
     pub(super) href: String,
     pub(super) title: String,
@@ -41,6 +43,7 @@ pub(super) fn rank_rows<T>(
             let (href, title, subtitle) = describe(entry.item);
             RankRow {
                 rank,
+                art: Art::named(&title),
                 href,
                 title,
                 subtitle,

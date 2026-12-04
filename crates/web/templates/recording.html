@@ -7,6 +7,7 @@
 <div class="title-row">
   <h1>{{ recording.title }}</h1>
   {%- if let Some(love) = love %}{{ love|safe }}{% endif %}
+  <a class="button secondary small" href="/recording/{{ recording.id }}/edit">Fix track info</a>
 </div>
 {%- if !recording.credits.is_empty() %}
 <p class="lede">

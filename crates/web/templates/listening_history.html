@@ -1,0 +1,26 @@
+{% extends "layout.html" %}
+{%- import "listen_macros.html" as listens %}
+{% block title %}{{ public_name }} · History{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div class="page-header-main">
+    <p class="eyebrow"><a href="/user/{{ username }}">{{ public_name }}</a></p>
+    <h1>Listening history</h1>
+  </div>
+</div>
+<nav class="tabs" aria-label="{{ public_name }}">
+  <a href="/user/{{ username }}">Overview</a>
+  <a href="/user/{{ username }}/history" aria-current="page">History</a>
+  <a href="/user/{{ username }}/reports">Reports</a>
+</nav>
+<section class="card">
+  {%- if rows.is_empty() %}
+  <p class="empty">No listens here.</p>
+  {%- else %}
+  {% call listens::listen_list(rows, owner, path) %}{% endcall %}
+  {%- endif %}
+  {%- if let Some(older) = older %}
+  <div class="card-footer"><a class="button secondary" href="{{ older }}" rel="next">Older listens →</a></div>
+  {%- endif %}
+</section>
+{% endblock %}

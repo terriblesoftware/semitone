@@ -12,7 +12,9 @@ use semitone_app::{App, LoveError};
 use semitone_domain::{account::User, love::LoveTarget};
 use serde::Deserialize;
 
-use crate::{WebState, auth::SignedIn, error::WebError, htmx::Origin, page::render};
+use crate::{
+    WebState, auth::SignedIn, error::WebError, htmx::Origin, page::render, redirect::LocalPath,
+};
 
 pub(super) fn routes() -> Router<WebState> {
     Router::new().route("/love/{kind}/{id}", post(toggle))
@@ -25,6 +27,8 @@ pub(super) struct LoveButton {
     kind: &'static str,
     id: i64,
     loved: bool,
+    /// An icon-only heart, for rows in lists.
+    compact: bool,
 }
 
 impl LoveButton {
@@ -42,7 +46,18 @@ impl LoveButton {
             kind: target.kind(),
             id: target.id(),
             loved,
+            compact: false,
         }))
+    }
+
+    /// An icon-only heart for a row, whose loved state is already known.
+    pub(super) fn compact(target: LoveTarget, loved: bool) -> Self {
+        Self {
+            kind: target.kind(),
+            id: target.id(),
+            loved,
+            compact: true,
+        }
     }
 }
 
@@ -50,6 +65,11 @@ impl LoveButton {
 struct ToggleForm {
     /// The state wanted: "true" to love, "false" to stop.
     loved: bool,
+    /// Set by icon-only toggles, so the swapped-in one stays compact.
+    #[serde(default)]
+    compact: bool,
+    /// Where a plain (non-htmx) form returns to.
+    return_to: Option<String>,
 }
 
 async fn toggle(
@@ -76,7 +96,15 @@ async fn toggle(
             kind: target.kind(),
             id,
             loved: form.loved,
+            compact: form.compact,
         }),
-        Origin::Browser => Ok(Redirect::to(&format!("/{}/{id}", target.kind())).into_response()),
+        Origin::Browser => {
+            let back = form.return_to.as_deref().and_then(LocalPath::parse);
+            let entity = format!("/{}/{id}", target.kind());
+            Ok(
+                Redirect::to(back.as_ref().map_or(entity.as_str(), LocalPath::as_str))
+                    .into_response(),
+            )
+        }
     }
 }

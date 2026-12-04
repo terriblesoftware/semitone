@@ -5,15 +5,16 @@
 //! definition of a recording's headline credit.
 
 use semitone_domain::{
-    PersonId, RecordingId, UserId, WorkId,
+    ListenId, PersonId, RecordingId, UserId, WorkId,
     catalog::ImageUrl,
     listening::ScrobbleCount,
     stats::{
         ArtistEntry, Metric, NowPlaying, Ranked, RecentListen, Scope, TimeWindow, TitledEntry,
-        Totals,
+        Totals, WorkRef,
     },
 };
 use sqlx::PgExecutor;
+use time::OffsetDateTime;
 
 use crate::{DbError, convert::listening_time};
 
@@ -206,44 +207,72 @@ pub async fn top_recordings(
     .collect()
 }
 
+/// `user`'s listens, newest first; with `before`, those older than that
+/// listen (keyset pagination: each page is an index range scan).
 pub async fn recent_listens(
     executor: impl PgExecutor<'_>,
     user: UserId,
+    before: Option<(OffsetDateTime, ListenId)>,
     limit: Limit,
 ) -> Result<Vec<RecentListen>, DbError> {
+    let (before_at, before_id) = before.map(|(at, id)| (at, id.get())).unzip();
     sqlx::query!(
         r#"
-        SELECT l.started_at, l.played, l.scrobbled,
+        SELECT l.id, l.started_at, l.played, l.scrobbled,
                coalesce(r.title, st.title)::text AS "title!",
+               r.id AS "recording?",
                array(
-                   SELECT p.name::text FROM recording_headliners h
-                   JOIN persons p ON p.id = h.person_id
-                   WHERE h.recording_id = st.recording_id
-                   ORDER BY h.ordinal, p.id
-               ) AS "artists!",
-               rel.title::text AS release
+                   SELECT p.id FROM recording_headliners h JOIN persons p ON p.id = h.person_id
+                   WHERE h.recording_id = st.recording_id ORDER BY h.ordinal, p.id
+               ) AS "artist_ids!",
+               array(
+                   SELECT p.name::text FROM recording_headliners h JOIN persons p ON p.id = h.person_id
+                   WHERE h.recording_id = st.recording_id ORDER BY h.ordinal, p.id
+               ) AS "artist_names!",
+               w.id AS "work?", w.title::text AS work_title,
+               root.id AS "root?", root.title::text AS root_title,
+               rel.title::text AS release, rel.image_url::text AS image
         FROM listens l
         JOIN source_tracks st ON st.id = l.source_track_id
         LEFT JOIN recordings r ON r.id = st.recording_id
+        LEFT JOIN works w ON w.id = r.work_id
+        LEFT JOIN work_roots wr ON wr.work_id = w.id
+        LEFT JOIN works root ON root.id = wr.root_id AND root.id <> w.id
         LEFT JOIN releases rel ON rel.id = st.release_id
         WHERE l.user_id = $1
-        ORDER BY l.started_at DESC
-        LIMIT $2
+          AND ($2::timestamptz IS NULL OR (l.started_at, l.id) < ($2, $3))
+        ORDER BY l.started_at DESC, l.id DESC
+        LIMIT $4
         "#,
         user.get(),
+        before_at,
+        before_id,
         limit.get(),
     )
     .fetch_all(executor)
     .await?
     .into_iter()
     .map(|row| {
+        let work = |id: Option<i64>, title: Option<String>| {
+            id.zip(title).map(|(id, title)| WorkRef { id: WorkId::from_raw(id), title })
+        };
         Ok(RecentListen {
+            id: ListenId::from_raw(row.id),
             started_at: row.started_at,
             played: listening_time(row.played, "listen.played")?,
             scrobbled: row.scrobbled,
             title: row.title,
-            artists: row.artists,
+            recording: row.recording.map(RecordingId::from_raw),
+            artists: row
+                .artist_ids
+                .into_iter()
+                .zip(row.artist_names)
+                .map(|(id, name)| ArtistEntry { id: PersonId::from_raw(id), name })
+                .collect(),
+            work: work(row.work, row.work_title),
+            whole_work: work(row.root, row.root_title),
             release: row.release,
+            image: row.image,
         })
     })
     .collect()

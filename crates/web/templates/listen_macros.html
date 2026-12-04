@@ -1,0 +1,47 @@
+{%- import "art_macros.html" as art -%}
+{#- A list of listens. `owner` (the owner's username, when they are the
+    viewer) adds editing and deleting to each row's menu. -#}
+{%- macro listen_list(rows, owner, return_to) %}
+<ul class="rows">
+  {%- for row in rows %}
+  <li class="row">
+    {% call art::art(row.art, "") %}{% endcall %}
+    <div class="row-body">
+      {%- if let Some(href) = row.recording %}<a class="row-title" href="{{ href }}">{{ row.title }}</a>{% else %}<span class="row-title">{{ row.title }}</span>{% endif %}
+      <span class="row-sub">
+        {%- for (href, name) in row.artists %}{% if !loop.first %}, {% endif %}<a class="quiet" href="{{ href }}">{{ name }}</a>{% endfor %}
+        {%- if let Some((href, title)) = row.work %}{% if !row.artists.is_empty() %} · {% endif %}<a class="quiet" href="{{ href }}">{{ title }}</a>{% endif %}
+        {%- if let Some((href, title)) = row.movement %} › <a class="quiet" href="{{ href }}">{{ title }}</a>{% endif %}
+        {%- if row.work.is_none() %}{% if let Some(release) = row.release %}{% if !row.artists.is_empty() %} · {% endif %}{{ release }}{% endif %}{% endif %}
+      </span>
+    </div>
+    <div class="row-figures">
+      <span title="Listened {{ row.played.exact() }}{% if row.scrobbled %}; counted as a scrobble{% endif %}">{{ row.played }}{% if row.scrobbled %} <span class="badge ok">✓</span>{% endif %}</span>
+      <span class="muted" title="{{ row.when_exact }}">{{ row.when }}</span>
+    </div>
+    <div class="row-actions">
+      {%- if let Some(love) = row.love %}{{ love|safe }}{% endif %}
+      <details class="menu reveal">
+        <summary class="button icon" aria-label="More about {{ row.title }}" title="More">⋯</summary>
+        <div class="menu-items">
+          {%- if let Some(href) = row.recording %}<a href="{{ href }}">Go to recording</a>{% endif %}
+          {%- if let Some(href) = row.work_link %}<a href="{{ href }}">Go to work</a>{% endif %}
+          {%- for (href, name) in row.artists %}<a href="{{ href }}">Go to {{ name }}</a>{% endfor %}
+          {%- if let Some(href) = row.recording %}
+          <hr>
+          <a href="{{ href }}/edit">Fix track info…</a>
+          {%- endif %}
+          {%- if let Some(username) = owner %}
+          <hr>
+          <form method="post" action="/user/{{ username }}/listens/{{ row.id }}/delete">
+            <input type="hidden" name="return_to" value="{{ return_to }}">
+            <button type="submit" class="danger">Delete this listen</button>
+          </form>
+          {%- endif %}
+        </div>
+      </details>
+    </div>
+  </li>
+  {%- endfor %}
+</ul>
+{%- endmacro %}

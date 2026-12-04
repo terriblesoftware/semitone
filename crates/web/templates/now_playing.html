@@ -1,8 +1,8 @@
 {#- Refreshes itself every 15 s; the server renders the same panel again. #}
-<section class="now-playing" hx-get="/user/{{ now_playing.username }}/now-playing" hx-trigger="every 15s" hx-swap="outerHTML">
+<section class="now-playing{% if now_playing.track.is_none() %} idle{% endif %}" aria-live="polite" hx-get="/user/{{ now_playing.username }}/now-playing" hx-trigger="every 15s" hx-swap="outerHTML">
   {%- if let Some(track) = now_playing.track %}
   {%- if let Some(image) = track.image %}
-  <img class="cover" src="{{ image }}" alt="" width="64" height="64" loading="lazy">
+  <img class="cover" src="{{ image }}" alt="" width="64" height="64" loading="lazy" referrerpolicy="no-referrer">
   {%- endif %}
   <div class="now-playing-body">
     <p class="eyebrow">{% if track.playing %}Now playing{% else %}Paused{% endif %}</p>

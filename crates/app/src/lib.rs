@@ -198,6 +198,12 @@ impl App {
         JellyfinService { app: self }
     }
 
+    /// A user's own listening history: browsing it and deleting listens.
+    #[must_use]
+    pub fn listens(&self) -> ListenService<'_> {
+        ListenService { app: self }
+    }
+
     /// Loved recordings and works.
     #[must_use]
     pub fn loves(&self) -> LoveService<'_> {
@@ -276,6 +282,8 @@ services!(
     JellyfinService,
     /// See [`App::jobs`].
     JobService,
+    /// See [`App::listens`].
+    ListenService,
     /// See [`App::loves`].
     LoveService,
     /// See [`App::people`].

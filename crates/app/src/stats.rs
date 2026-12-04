@@ -54,7 +54,7 @@ impl StatsService<'_> {
             stats::top_artists(db, scope, window, metric, TOP),
             stats::top_works(db, scope, window, metric, TOP),
             stats::top_recordings(db, scope, window, metric, TOP),
-            stats::recent_listens(db, user.id, RECENT),
+            stats::recent_listens(db, user.id, None, RECENT),
         )?;
         Ok(ListeningProfile {
             span,

@@ -69,3 +69,31 @@ impl App {
         Ok(())
     }
 }
+
+/// How many listens a history page shows.
+const HISTORY_PAGE: u16 = 50;
+
+impl crate::ListenService<'_> {
+    /// A page of `user`'s listens, newest first, older than `before` if given.
+    pub async fn history(
+        self,
+        user: &semitone_domain::account::User,
+        before: Option<(time::OffsetDateTime, semitone_domain::ListenId)>,
+    ) -> Result<Vec<semitone_domain::stats::RecentListen>, InternalError> {
+        let limit = semitone_db::stats::Limit::new(HISTORY_PAGE);
+        Ok(semitone_db::stats::recent_listens(self.app.db.pool(), user.id, before, limit).await?)
+    }
+
+    /// Deletes one of `user`'s own listens. Returns whether it existed.
+    pub async fn delete(
+        self,
+        user: &semitone_domain::account::User,
+        listen: semitone_domain::ListenId,
+    ) -> Result<bool, InternalError> {
+        let deleted = listening::delete(self.app.db.pool(), user.id, listen).await?;
+        if deleted {
+            tracing::info!(user = %user.id, %listen, "listen deleted");
+        }
+        Ok(deleted)
+    }
+}

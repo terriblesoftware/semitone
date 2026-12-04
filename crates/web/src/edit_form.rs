@@ -242,13 +242,23 @@ impl Form<'_> {
     }
 
     /// An id, or a page URL whose path ends in `/{kind}/{id}`. Blank → None.
+    /// An id from field `name`, or (when a picker's choice is absent) a
+    /// page link or id typed into its search box, `<name>_query`.
     fn reference(&self, name: &str, kind: &str) -> Result<Option<i64>, Invalid> {
-        let Some(value) = self.0.get(name).map(|v| v.trim()).filter(|v| !v.is_empty()) else {
-            return Ok(None);
+        let present = |key: &str| self.0.get(key).map(|v| v.trim()).filter(|v| !v.is_empty());
+        let query = format!("{name}_query");
+        let (value, typed) = match (present(name), present(&query)) {
+            (Some(value), _) => (value, false),
+            (None, Some(value)) => (value, true),
+            (None, None) => return Ok(None),
         };
-        reference_id(value, kind)
-            .map(Some)
-            .ok_or_else(|| Invalid(format!("“{value}” is not a {kind} id or {kind} page link.")))
+        reference_id(value, kind).map(Some).ok_or_else(|| {
+            Invalid(if typed {
+                format!("Choose one of the suggestions for “{value}”, or paste a {kind} page link.")
+            } else {
+                format!("“{value}” is not a {kind} id or {kind} page link.")
+            })
+        })
     }
 
     fn work(&self, name: &str) -> Result<WorkId, Invalid> {

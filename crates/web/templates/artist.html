@@ -3,7 +3,10 @@
 {% block title %}{{ person.name }}{% endblock %}
 {% block content %}
 <p class="eyebrow">Artist{% if person.locked %} · <span class="badge">Locked</span>{% endif %}</p>
-<h1>{{ person.name }}</h1>
+<div class="title-row">
+  <h1>{{ person.name }}</h1>
+  <a class="button secondary small" href="/artist/{{ person.id }}/edit">Edit artist</a>
+</div>
 <p><a href="/browse?kind=works&amp;composer={{ person.id }}">Browse works they composed</a></p>
 {% call catalog::totals_stats(person.totals) %}{% endcall %}
 

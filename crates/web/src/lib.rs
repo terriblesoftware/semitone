@@ -12,6 +12,7 @@
 //! - **Headers**: a strict Content-Security-Policy and related hardening.
 
 mod api;
+mod art;
 mod assets;
 mod auth;
 mod edit_form;

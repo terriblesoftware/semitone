@@ -1,7 +1,15 @@
 <form method="post" action="/love/{{ kind }}/{{ id }}" class="inline love"
       hx-post="/love/{{ kind }}/{{ id }}" hx-swap="outerHTML">
   <input type="hidden" name="loved" value="{% if loved %}false{% else %}true{% endif %}">
-  <button type="submit" class="small {% if loved %}loved{% else %}secondary{% endif %}" aria-pressed="{{ loved }}">
+  {%- if compact %}
+  <input type="hidden" name="compact" value="true">
+  <button type="submit" class="icon{% if loved %} loved{% endif %}" aria-pressed="{{ loved }}"
+          title="{% if loved %}Loved — click to unlove{% else %}Love{% endif %}" aria-label="{% if loved %}Unlove{% else %}Love{% endif %}">
+    {%- if loved %}♥{% else %}♡{% endif -%}
+  </button>
+  {%- else %}
+  <button type="submit" class="{% if loved %}loved{% else %}secondary{% endif %}" aria-pressed="{{ loved }}">
     {%- if loved %}♥ Loved{% else %}♡ Love{% endif -%}
   </button>
+  {%- endif %}
 </form>

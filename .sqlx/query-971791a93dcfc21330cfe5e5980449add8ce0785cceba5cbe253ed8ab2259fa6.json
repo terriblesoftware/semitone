@@ -1,0 +1,157 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT l.id, l.started_at, l.played, l.scrobbled,\n               coalesce(r.title, st.title)::text AS \"title!\",\n               r.id AS \"recording?\",\n               array(\n                   SELECT p.id FROM recording_headliners h JOIN persons p ON p.id = h.person_id\n                   WHERE h.recording_id = st.recording_id ORDER BY h.ordinal, p.id\n               ) AS \"artist_ids!\",\n               array(\n                   SELECT p.name::text FROM recording_headliners h JOIN persons p ON p.id = h.person_id\n                   WHERE h.recording_id = st.recording_id ORDER BY h.ordinal, p.id\n               ) AS \"artist_names!\",\n               w.id AS \"work?\", w.title::text AS work_title,\n               root.id AS \"root?\", root.title::text AS root_title,\n               rel.title::text AS release, rel.image_url::text AS image\n        FROM listens l\n        JOIN source_tracks st ON st.id = l.source_track_id\n        LEFT JOIN recordings r ON r.id = st.recording_id\n        LEFT JOIN works w ON w.id = r.work_id\n        LEFT JOIN work_roots wr ON wr.work_id = w.id\n        LEFT JOIN works root ON root.id = wr.root_id AND root.id <> w.id\n        LEFT JOIN releases rel ON rel.id = st.release_id\n        WHERE l.user_id = $1\n          AND ($2::timestamptz IS NULL OR (l.started_at, l.id) < ($2, $3))\n        ORDER BY l.started_at DESC, l.id DESC\n        LIMIT $4\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "listens",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "started_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "listens",
+            "name": "started_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "played",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "listens",
+            "name": "played"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "scrobbled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "listens",
+            "name": "scrobbled"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "recording?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "recordings",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "artist_ids!",
+        "type_info": "Int8Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "artist_names!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "work?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "works",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "work_title",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "root?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "works",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "root_title",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "release",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "image",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "releases",
+            "name": "image_url"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Timestamptz",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      null,
+      null,
+      false,
+      null,
+      false,
+      null,
+      null,
+      true
+    ]
+  },
+  "hash": "971791a93dcfc21330cfe5e5980449add8ce0785cceba5cbe253ed8ab2259fa6"
+}

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT recording_id FROM loved_recordings WHERE user_id = $1 AND recording_id = ANY($2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "recording_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "loved_recordings",
+            "name": "recording_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5af9af6b38812870e09a5ff26f1afb5647aef80bd48ec221973dabf155ebd6af"
+}

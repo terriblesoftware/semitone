@@ -52,4 +52,13 @@ impl LoveService<'_> {
     pub async fn loved_by(self, user: &User) -> Result<Vec<Loved>, InternalError> {
         Ok(loves::loved_by(self.app.db.pool(), user.id, LOVED).await?)
     }
+
+    /// Which of `recordings` `user` loves (for marking lists).
+    pub async fn loved_among(
+        self,
+        user: &User,
+        recordings: &[semitone_domain::RecordingId],
+    ) -> Result<std::collections::HashSet<semitone_domain::RecordingId>, InternalError> {
+        Ok(loves::loved_among(self.app.db.pool(), user.id, recordings).await?)
+    }
 }

@@ -313,12 +313,29 @@ pub struct TitledEntry<Id> {
 /// One past listen, as shown in a history list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecentListen {
+    pub id: crate::ListenId,
     pub started_at: OffsetDateTime,
     pub played: ListeningTime,
     pub scrobbled: bool,
     pub title: String,
-    pub artists: Vec<String>,
+    /// The recording listened to (absent if its track was unmatched).
+    pub recording: Option<crate::RecordingId>,
+    /// The headliners, linkable.
+    pub artists: Vec<ArtistEntry>,
+    /// The work node the recording performs (a whole work or a movement).
+    pub work: Option<WorkRef>,
+    /// The whole work, when `work` is one of its movements.
+    pub whole_work: Option<WorkRef>,
     pub release: Option<String>,
+    /// The release's cover art, when the provider supplied it.
+    pub image: Option<String>,
+}
+
+/// A work, by id and title.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkRef {
+    pub id: crate::WorkId,
+    pub title: String,
 }
 
 /// What a user is listening to right now (their most recent session).
