@@ -39,6 +39,7 @@ pub(super) fn routes() -> Router<WebState> {
         .route("/admin/invites", post(issue_invite))
         .route("/admin/invites/{code}/revoke", post(revoke_invite))
         .route("/admin/jellyfin", post(add_jellyfin_server))
+        .route("/admin/musicbrainz/enrich", post(enrich_existing))
         .route("/admin/jellyfin/{id}/remove", post(remove_jellyfin_server))
 }
 
@@ -56,6 +57,8 @@ struct AdminPage {
     notice: Option<&'static str>,
     /// `None` when Jellyfin servers cannot be registered (no sealing key).
     jellyfin: Option<Vec<JellyfinServerSummary>>,
+    /// Whether MusicBrainz enrichment is configured.
+    musicbrainz: bool,
 }
 
 /// A single user row, rendered on its own for htmx swaps.
@@ -168,6 +171,7 @@ async fn admin_page(
     Ok(AdminPage {
         chrome,
         jellyfin,
+        musicbrainz: state.app.admin().musicbrainz_enabled(),
         users: users.iter().map(|user| UserRow::new(user, actor)).collect(),
         invites: invites
             .iter()
@@ -353,6 +357,25 @@ async fn add_jellyfin_server(
     };
     flash.set(&session).await?;
     Ok(Redirect::to("/admin#jellyfin").into_response())
+}
+
+async fn enrich_existing(
+    State(app): State<App>,
+    SignedIn(actor): SignedIn,
+    session: tower_sessions::Session,
+) -> Result<Response, WebError> {
+    let flash = match app.admin().enrich_existing(&actor).await {
+        Ok(Some(0)) => Flash::notice("Every track is already linked to MusicBrainz."),
+        Ok(Some(1)) => Flash::notice("1 track queued for a MusicBrainz lookup."),
+        Ok(Some(n)) => Flash::notice(format!(
+            "{n} tracks queued for MusicBrainz lookups. They run about one a second; \
+             changes appear in Catalog changes, signed by MusicBrainz."
+        )),
+        Ok(None) => Flash::alert("MusicBrainz enrichment is not configured."),
+        Err(err) => return Err(err.into()),
+    };
+    flash.set(&session).await?;
+    Ok(Redirect::to("/admin#musicbrainz").into_response())
 }
 
 async fn remove_jellyfin_server(

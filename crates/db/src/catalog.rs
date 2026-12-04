@@ -504,6 +504,22 @@ pub enum EnrichmentLookup {
     Isrc(Isrc),
 }
 
+/// Tracks that can be looked up in MusicBrainz (they carry an ISRC or a
+/// recording id) whose recording is not yet linked to MusicBrainz.
+pub async fn unenriched_source_tracks(
+    executor: impl PgExecutor<'_>,
+) -> Result<Vec<SourceTrackId>, DbError> {
+    let ids = sqlx::query_scalar!(
+        r#"SELECT st.id FROM source_tracks st
+           JOIN recordings r ON r.id = st.recording_id AND r.merged_into IS NULL
+           WHERE (st.isrc IS NOT NULL OR st.recording_mbid IS NOT NULL) AND r.mbid IS NULL
+           ORDER BY st.id"#
+    )
+    .fetch_all(executor)
+    .await?;
+    Ok(ids.into_iter().map(SourceTrackId::from_raw).collect())
+}
+
 pub async fn enrichment_subject(
     executor: impl PgExecutor<'_>,
     track: SourceTrackId,

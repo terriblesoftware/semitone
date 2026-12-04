@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT st.id FROM source_tracks st\n           JOIN recordings r ON r.id = st.recording_id AND r.merged_into IS NULL\n           WHERE (st.isrc IS NOT NULL OR st.recording_mbid IS NOT NULL) AND r.mbid IS NULL\n           ORDER BY st.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "source_tracks",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "454818e6158f0ab1c05a26c0ae20c57f3373994571a425560a18ba9db764f6fc"
+}

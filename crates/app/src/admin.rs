@@ -1,6 +1,7 @@
-//! Instance administration: managing users and invites.
+//! Instance administration: managing users and invites, and catalog-wide
+//! maintenance.
 
-use semitone_db::{Lock, invites, users};
+use semitone_db::{Lock, catalog, invites, users};
 use semitone_domain::{
     UserId,
     account::{AccountStatus, Permission, PermissionDenied, Role, User},
@@ -9,7 +10,7 @@ use semitone_domain::{
 use thiserror::Error;
 use time::OffsetDateTime;
 
-use crate::{AdminService, InternalError, entropy, error::internal_error_conversions};
+use crate::{AdminService, InternalError, entropy, error::internal_error_conversions, jobs::Job};
 
 #[derive(Debug, Error)]
 pub enum AdminError {
@@ -55,6 +56,29 @@ pub enum StatusChange {
 }
 
 impl AdminService<'_> {
+    /// Whether MusicBrainz enrichment is configured on this instance.
+    #[must_use]
+    pub fn musicbrainz_enabled(self) -> bool {
+        self.app.musicbrainz.is_some()
+    }
+
+    /// Queues a MusicBrainz lookup for every track not yet linked there:
+    /// new tracks are looked up as they arrive, but tracks seen before
+    /// enrichment was enabled are not. Returns how many were queued, or
+    /// `None` when enrichment is not configured. Lookups already queued
+    /// are not queued twice.
+    pub async fn enrich_existing(self, actor: &User) -> Result<Option<usize>, AdminError> {
+        actor.authorize(Permission::RestructureCatalog)?;
+        if self.app.musicbrainz.is_none() {
+            return Ok(None);
+        }
+        let tracks = catalog::unenriched_source_tracks(self.app.db.pool()).await?;
+        for &track in &tracks {
+            self.app.enqueue(Job::EnrichSourceTrack { track }).await?;
+        }
+        Ok(Some(tracks.len()))
+    }
+
     /// All users, oldest first.
     pub async fn list_users(self, actor: &User) -> Result<Vec<User>, AdminError> {
         actor.authorize(Permission::ManageUsers)?;

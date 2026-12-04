@@ -363,3 +363,46 @@ async fn a_recording_the_provider_names_is_looked_up_directly(pool: PgPool) {
         "no ISRC lookup was needed"
     );
 }
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn tracks_seen_before_enrichment_are_looked_up_on_request(pool: PgPool) {
+    let h = Harness::new(pool).await;
+    // Ingested without a lookup queued, as before enrichment was enabled.
+    let ingested = h.ingest("aria").await;
+
+    // Only editors may queue lookups for the whole catalog.
+    let listener = h
+        .app
+        .accounts()
+        .register(Registration {
+            username: Username::parse("listener").unwrap(),
+            email: None,
+            credential: semitone_domain::credentials::Credential::Password(
+                NewPassword::new("correct horse battery".into()).unwrap(),
+            ),
+            invite: None,
+        })
+        .await
+        .unwrap();
+    assert!(h.app.admin().enrich_existing(&listener).await.is_err());
+
+    assert_eq!(
+        h.app.admin().enrich_existing(&h.admin).await.unwrap(),
+        Some(1)
+    );
+    // Asking again before the lookup runs queues nothing new.
+    h.app.admin().enrich_existing(&h.admin).await.unwrap();
+    let now = OffsetDateTime::now_utc();
+    assert!(h.app.jobs().run_next(now).await.unwrap(), "the lookup ran");
+    assert!(!h.app.jobs().run_next(now).await.unwrap(), "only once");
+    assert_eq!(
+        h.work(ingested.whole_work).await.headline,
+        Headline::Composer
+    );
+
+    // Linked now, so there is nothing left to look up.
+    assert_eq!(
+        h.app.admin().enrich_existing(&h.admin).await.unwrap(),
+        Some(0)
+    );
+}
