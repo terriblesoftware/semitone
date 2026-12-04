@@ -54,7 +54,7 @@
   <h2>Top listening <span class="muted">· {{ listening.period }} · <span title="{{ listening.totals.time.exact() }}">{{ listening.totals.time }}</span></span></h2>
 </div>
 {% call rankings::span_controls(controls) %}{% endcall %}
-<div class="rankings">
+<div class="rankings top-lists">
   {% call rankings::ranked("Artists", listening.artists, "Nothing in this period.", listening.metric_is_time, "round") %}{% endcall %}
   {% call rankings::ranked("Works", listening.works, "Nothing in this period.", listening.metric_is_time, "") %}{% endcall %}
   {% call rankings::ranked("Recordings", listening.recordings, "Nothing in this period.", listening.metric_is_time, "") %}{% endcall %}

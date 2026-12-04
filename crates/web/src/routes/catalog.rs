@@ -21,7 +21,7 @@ use semitone_domain::{
         Lookup, PerformanceDetails, PerformanceLine, PersonDetails, RecordingDetails,
         RecordingLine, SearchQuery, SearchResults, WorkDetails,
     },
-    catalog::{Headline, PerformanceRole, WorkRole},
+    catalog::{PerformanceRole, WorkRole},
     edit::{EditAuthor, EditRecord, EntityRef},
     explore::Listener,
     listening::ListeningTime,
@@ -35,6 +35,7 @@ use serde::Deserialize;
 use super::{loves::LoveButton, tags::TagSection};
 use crate::{
     WebState,
+    art::Art,
     auth::Viewer,
     error::WebError,
     format,
@@ -161,10 +162,6 @@ pub(super) fn performance_roles() -> Vec<Choice> {
     })
 }
 
-pub(super) fn headlines(current: Headline) -> Vec<Choice> {
-    choices(Headline::ALL, Some(current), |h| (h.as_str(), h.label()))
-}
-
 /// Resolves a lookup to the entity, a redirect to its merge survivor, or 404.
 pub(super) fn resolve<T, Id: std::fmt::Display>(
     lookup: Lookup<T, Id>,
@@ -189,6 +186,7 @@ struct PersonPage {
     path: String,
     person: PersonDetails,
     can: Abilities,
+    art: Art,
     tags: TagSection,
     listeners: Vec<ListenerRow>,
 }
@@ -232,6 +230,7 @@ async fn person_page(
         tags,
         chrome,
         path: format!("/artist/{}", person.id),
+        art: Art::named(&person.name),
         person,
         can,
     })
@@ -248,10 +247,7 @@ struct WorkPage {
     path: String,
     work: WorkDetails,
     can: Abilities,
-    headlines: Vec<Choice>,
-    work_roles: Vec<Choice>,
-    /// The current placement, for the compare-and-set `from` fields.
-    parent_id: Option<i64>,
+    art: Art,
     /// The work's recordings side by side, most listened first.
     performances: Vec<Performance>,
     /// Whether the viewer is signed in (and so has a "you" column).
@@ -385,9 +381,7 @@ async fn work_page(
         chrome,
         path: format!("/work/{}", work.id),
         can: Abilities::new(viewer.as_ref(), work.locked),
-        headlines: headlines(work.headline),
-        work_roles: work_roles(),
-        parent_id: work.ancestors.last().map(|(parent, _)| parent.get()),
+        art: Art::named(&work.title),
         work,
     })
 }
@@ -403,7 +397,7 @@ struct RecordingPage {
     path: String,
     recording: RecordingDetails,
     can: Abilities,
-    performance_roles: Vec<Choice>,
+    art: Art,
     /// Links to each source at its provider.
     source_links: Vec<Option<String>>,
     love: Option<LoveButton>,
@@ -427,7 +421,7 @@ async fn recording_page(
         chrome,
         path: format!("/recording/{}", recording.id),
         can: Abilities::new(viewer.as_ref(), recording.locked),
-        performance_roles: performance_roles(),
+        art: Art::named(&recording.title),
         source_links: recording
             .sources
             .iter()

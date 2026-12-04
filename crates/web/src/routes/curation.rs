@@ -109,12 +109,13 @@ async fn create_work(
                 "Work created."
             };
             Flash::notice(message).set(&session).await?;
-            // A new movement is seen in its parent's list; a new work on its own page.
+            // A new movement is seen in its parent's list; a new work opens
+            // where its composer and movements are added.
             Ok(Redirect::to(
                 if movement {
                     return_to.as_str().to_owned()
                 } else {
-                    format!("/work/{work}")
+                    format!("/work/{work}/edit")
                 }
                 .as_str(),
             ))

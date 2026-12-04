@@ -2,26 +2,30 @@
 {% block title %}Browse{% endblock %}
 
 {% block content %}
-<h1>Browse</h1>
-<p class="muted">Explore the catalog your way: choose filters and an order, then show.</p>
-
-{%- if can_create %}
-<details class="inline-edit card">
-  <summary>Missing a work? Create it</summary>
-  <form method="post" action="/catalog/works" class="inline-form">
-    <input type="hidden" name="return_to" value="/browse">
-    <label>Title <input name="title" maxlength="500" required placeholder="e.g. Winterreise, D. 911"></label>
-    <label>Shown by
-      <select name="headline">
-        <option value="composer">Composer (classical)</option>
-        <option value="performer" selected>Performer</option>
-      </select>
-    </label>
-    <button type="submit">Create work</button>
-  </form>
-  <p class="muted">Then add its composer, movements and recordings on its page.</p>
-</details>
-{%- endif %}
+<div class="page-header">
+  <div class="page-header-main">
+    <h1>Browse</h1>
+    <p class="meta">Explore the catalog your way: filter by tags and your own listening.</p>
+  </div>
+  {%- if can_create %}
+  <details class="menu page-actions">
+    <summary class="button secondary">New work…</summary>
+    <div class="menu-items menu-wide menu-end">
+      <form method="post" action="/catalog/works" class="form compact">
+        <input type="hidden" name="return_to" value="/browse">
+        <label>Title <input name="title" maxlength="500" required placeholder="e.g. Winterreise, D. 911"></label>
+        <fieldset class="choices">
+          <legend>Count listening towards</legend>
+          <label class="choice"><input type="radio" name="headline" value="composer"> The composer (classical)</label>
+          <label class="choice"><input type="radio" name="headline" value="performer" checked> The performers</label>
+        </fieldset>
+        <div><button type="submit">Create work</button></div>
+        <p class="hint">Then add its composer, movements and recordings.</p>
+      </form>
+    </div>
+  </details>
+  {%- endif %}
+</div>
 
 <nav class="segmented" aria-label="What to browse">
   {%- for choice in kinds %}

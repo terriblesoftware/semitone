@@ -1,58 +1,67 @@
 {% extends "layout.html" %}
-{% import "catalog_macros.html" as catalog %}
+{%- import "catalog_macros.html" as catalog %}
+{%- import "art_macros.html" as art_macros %}
 {% block title %}{{ work.title }}{% endblock %}
 {% block content %}
-<nav class="breadcrumbs muted" aria-label="Part of">
+{%- if !work.ancestors.is_empty() %}
+<nav class="breadcrumbs" aria-label="Part of">
   {%- for (ancestor, title) in work.ancestors %}<a href="/work/{{ ancestor }}">{{ title }}</a> › {% endfor %}
 </nav>
-<p class="eyebrow">{% if work.ancestors.is_empty() %}Work{% else %}Movement{% if let Some(position) = work.position %} {{ position }}{% endif %}{% endif %}
-  {%- if let Some(number) = work.catalog_number %} · {{ number }}{% endif %}
-  {%- if work.locked %} · <span class="badge">Locked</span>{% endif %}</p>
-<div class="title-row">
-  <h1>{{ work.title }}</h1>
-  {%- if let Some(love) = love %}{{ love|safe }}{% endif %}
-  <a class="button secondary small" href="/work/{{ work.id }}/edit">Edit work</a>
-</div>
-{%- if !work.credits.is_empty() %}
-<p class="lede">
-  {%- for credit in work.credits %}{% if !loop.first %}, {% endif %}<a href="/artist/{{ credit.person }}">{{ credit.name }}</a>{% if credit.role.as_str() != "composer" %} ({{ credit.role.label()|lower }}){% endif %}{% endfor %}
-</p>
 {%- endif %}
-{% call catalog::totals_stats(work.totals) %}{% endcall %}
+<div class="page-header">
+  {% call art_macros::art(art, "large") %}{% endcall %}
+  <div class="page-header-main">
+    <p class="eyebrow">{% if work.ancestors.is_empty() %}Work{% else %}Movement{% if let Some(position) = work.position %} {{ position }}{% endif %}{% endif %}
+      {%- if let Some(number) = work.catalog_number %} · {{ number }}{% endif %}
+      {%- if work.locked %} · <span class="badge">Locked</span>{% endif %}</p>
+    <h1>{{ work.title }}</h1>
+    <p class="meta">
+      {%- if work.credits.is_empty() %}No composer yet{% if can.edit %} · <a href="/work/{{ work.id }}/edit">add one</a>{% endif %}
+      {%- else %}
+      {%- for credit in work.credits %}{% if !loop.first %}, {% endif %}<a href="/artist/{{ credit.person }}">{{ credit.name }}</a>{% if credit.role.as_str() != "composer" %} ({{ credit.role.label()|lower }}){% endif %}{% endfor %}
+      {%- endif %}</p>
+    {% call catalog::totals_stats(work.totals) %}{% endcall %}
+  </div>
+  <div class="page-actions">
+    {%- if let Some(love) = love %}{{ love|safe }}{% endif %}
+    <a class="button secondary" href="/work/{{ work.id }}/edit">{% if can.edit %}Edit{% else %}Details{% endif %}</a>
+  </div>
+</div>
 
 {%- if !work.movements.is_empty() %}
 <section class="card">
-  <h2>Movements</h2>
-  <ol class="history">
+  <div class="card-header">
+    <h2>Movements</h2>
+    {%- if let Some((heard, total)) = completion %}<span class="muted">You've heard {{ heard }} of {{ total }}</span>{% endif %}
+  </div>
+  <ol class="rows">
     {%- for movement in work.movements %}
-    <li>
-      <div><span class="muted tabular">{% if let Some(position) = movement.position %}{{ position }}.{% else %}–{% endif %}</span>
-        <a class="rank-title" href="/work/{{ movement.id }}">{{ movement.title }}</a></div>
-      <span class="tabular" title="{{ movement.totals.time.exact() }}">{{ movement.totals.time }}</span>
+    <li class="row">
+      <span class="rank">{% if let Some(position) = movement.position %}{{ position }}{% else %}{{ loop.index }}{% endif %}</span>
+      <div class="row-body"><a class="row-title" href="/work/{{ movement.id }}">{{ movement.title }}</a></div>
+      <span class="row-figures"><span title="{{ movement.totals.time.exact() }}">{{ movement.totals.time }}</span></span>
     </li>
     {%- endfor %}
   </ol>
 </section>
 {%- endif %}
 
-{%- if let Some((heard, total)) = completion %}
-<p class="lede">You have heard {{ heard }} of {{ total }} movements.</p>
-{%- endif %}
-
 {%- if !performance_rows.is_empty() %}
 <section class="card">
-  <h2>Performances</h2>
-  {%- if performance_rows.len() > 1 %}<p class="muted">Compare whole performances: everyone's listening{% if personal %}, and yours{% endif %}.</p>{% endif %}
-  <ol class="rank-list">
+  <div class="card-header">
+    <h2>Performances</h2>
+    {%- if performance_rows.len() > 1 %}<span class="muted">Whole renditions compared</span>{% endif %}
+  </div>
+  <ol class="rows">
     {%- for row in performance_rows %}
-    <li>
+    <li class="row">
       <span class="rank">{{ loop.index }}</span>
-      <div class="rank-body">
-        <a class="rank-title" href="/performance/{{ row.line.id }}">{{ row.line.title }}</a>
-        {%- if !work.movements.is_empty() %}<span class="muted rank-subtitle">{{ row.line.movements }} of {{ work.movements.len() }} movements</span>{% endif %}
+      <div class="row-body">
+        <a class="row-title" href="/performance/{{ row.line.id }}">{{ row.line.title }}</a>
+        {%- if !work.movements.is_empty() %}<span class="row-sub">{{ row.line.movements }} of {{ work.movements.len() }} movements</span>{% endif %}
         <meter value="{{ row.value }}" max="{{ row.max }}"></meter>
       </div>
-      <span class="rank-figures tabular">
+      <span class="row-figures">
         <strong title="{{ row.line.totals.time.exact() }}">{{ row.line.totals.time }}</strong>
         {%- if personal %}<span class="muted">{% if let Some(mine) = row.mine %}you: {{ mine }}{% else %}not heard by you{% endif %}</span>{% endif %}
       </span>
@@ -63,153 +72,45 @@
 {%- endif %}
 
 <section class="card">
-  <h2>Recordings</h2>
+  <div class="card-header">
+    <h2>Recordings</h2>
+    {%- if performances.len() > 1 %}<span class="muted">Most listened first</span>{% endif %}
+  </div>
   {%- if performances.is_empty() %}
   <p class="muted">No recordings yet.</p>
   {%- else %}
-  {%- if performances.len() > 1 %}<p class="muted">Compare performances: everyone's listening{% if personal %}, and yours{% endif %}.</p>{% endif %}
-  <ol class="rank-list">
+  <ol class="rows">
     {%- for p in performances %}
-    <li>
+    <li class="row">
       <span class="rank">{{ loop.index }}</span>
-      <div class="rank-body">
-        <a class="rank-title" href="/recording/{{ p.line.id }}">{{ p.line.title }}</a>
-        <span class="muted rank-subtitle">{{ p.line.artists|join(", ") }}
-          {%- if p.line.work != work.id %} · <a href="/work/{{ p.line.work }}">{{ p.line.work_title }}</a>{% endif %}</span>
+      <div class="row-body">
+        <a class="row-title" href="/recording/{{ p.line.id }}">{{ p.line.title }}</a>
+        <span class="row-sub">{{ p.line.artists|join(", ") }}
+          {%- if p.line.work != work.id %} · <a class="quiet" href="/work/{{ p.line.work }}">{{ p.line.work_title }}</a>{% endif %}</span>
         <meter value="{{ p.value }}" max="{{ p.max }}"></meter>
       </div>
-      <span class="rank-figures tabular">
+      <span class="row-figures">
         <strong title="{{ p.line.totals.time.exact() }}">{{ p.line.totals.time }}</strong>
-        <span class="muted">{{ p.line.totals.scrobbles }} scr.</span>
+        <span class="muted">{{ p.line.totals.scrobbles }} scrobble{% if p.line.totals.scrobbles.get() != 1 %}s{% endif %}</span>
         {%- if personal %}
         <span class="muted">{% if let Some(mine) = p.mine %}you: <span title="{{ mine.time.exact() }}">{{ mine.time }}</span>{% else %}not heard by you{% endif %}</span>
         {%- endif %}
       </span>
+      {%- if can.edit %}
+      <div class="row-actions"><a class="button ghost small icon reveal" href="/recording/{{ p.line.id }}/edit" title="Fix track info" aria-label="Fix track info for {{ p.line.title }}">✎</a></div>
+      {%- endif %}
     </li>
     {%- endfor %}
   </ol>
   {%- endif %}
 </section>
 
+<div class="rankings">
 {%- if !listeners.is_empty() %}
-<section class="card">
-  <h2>Who listens</h2>
-  <ul class="history">
-    {%- for listener in listeners %}
-    <li><a href="/user/{{ listener.username }}">{{ listener.name }}</a>
-      <span class="tabular" title="{{ listener.time.exact() }}">{{ listener.time }}</span></li>
-    {%- endfor %}
-  </ul>
-</section>
+{% call catalog::listeners_card(listeners) %}{% endcall %}
 {%- endif %}
-
 {{ tags|safe }}
-
-{%- if can.edit %}
-<section class="card">
-  <h2>Edit</h2>
-  {%- if work.ancestors.is_empty() %}
-  <details class="inline-edit">
-    <summary>New performance</summary>
-    <form method="post" action="/catalog/performances" class="inline-form">
-      <input type="hidden" name="work" value="{{ work.id }}">
-      <input type="hidden" name="return_to" value="{{ path }}">
-      <label>Title <input name="title" maxlength="500" required placeholder="e.g. Argerich / Abbado, BPO 1967"></label>
-      <button type="submit">Create</button>
-    </form>
-  </details>
-  {%- endif %}
-  <details class="inline-edit">
-    <summary>Add a movement</summary>
-    <form method="post" action="/catalog/works" class="inline-form">
-      <input type="hidden" name="parent" value="{{ work.id }}">
-      <input type="hidden" name="headline" value="{{ work.headline.as_str() }}">
-      <input type="hidden" name="return_to" value="{{ path }}">
-      <label>Title <input name="title" maxlength="500" required placeholder="e.g. II. Adagio sostenuto"></label>
-      <label>Position <input name="position" type="number" min="1" value="{{ work.movements.len() + 1 }}" required></label>
-      <button type="submit">Add movement</button>
-    </form>
-  </details>
-  <details class="inline-edit">
-    <summary>Title and catalogue number</summary>
-    <form method="post" action="/catalog/edit" class="inline-form">
-      <input type="hidden" name="op" value="rename_work">
-      <input type="hidden" name="work" value="{{ work.id }}">
-      <input type="hidden" name="from" value="{{ work.title }}">
-      <input type="hidden" name="return_to" value="{{ path }}">
-      <label>Title <input name="to" value="{{ work.title }}" maxlength="500" required></label>
-      <button type="submit">Save title</button>
-    </form>
-    <form method="post" action="/catalog/edit" class="inline-form">
-      <input type="hidden" name="op" value="set_catalog_number">
-      <input type="hidden" name="work" value="{{ work.id }}">
-      <input type="hidden" name="from" value="{% if let Some(number) = work.catalog_number %}{{ number }}{% endif %}">
-      <input type="hidden" name="return_to" value="{{ path }}">
-      <label>Catalogue number <input name="to" value="{% if let Some(number) = work.catalog_number %}{{ number }}{% endif %}" maxlength="64" placeholder="e.g. BWV 988"></label>
-      <button type="submit">Save number</button>
-    </form>
-  </details>
-  {%- if work.ancestors.is_empty() %}
-  <details class="inline-edit">
-    <summary>Shown as</summary>
-    <form method="post" action="/catalog/edit" class="inline-form">
-      <input type="hidden" name="op" value="set_headline">
-      <input type="hidden" name="work" value="{{ work.id }}">
-      <input type="hidden" name="from" value="{{ work.headline.as_str() }}">
-      <input type="hidden" name="return_to" value="{{ path }}">
-      <label>Artist shown for this work
-        <select name="to">
-          {%- for choice in headlines %}
-          <option value="{{ choice.value }}"{% if choice.selected %} selected{% endif %}>{{ choice.label }}</option>
-          {%- endfor %}
-        </select>
-      </label>
-      <button type="submit">Save</button>
-    </form>
-  </details>
-  {%- endif %}
-  <details class="inline-edit">
-    <summary>Credits</summary>
-    {%- for credit in work.credits %}
-    <form method="post" action="/catalog/edit" class="inline">
-      <input type="hidden" name="op" value="remove_work_credit">
-      <input type="hidden" name="work" value="{{ work.id }}">
-      <input type="hidden" name="person" value="{{ credit.person }}">
-      <input type="hidden" name="role" value="{{ credit.role.as_str() }}">
-      <input type="hidden" name="return_to" value="{{ path }}">
-      <button type="submit" class="small danger">Remove {{ credit.name }} ({{ credit.role.label()|lower }})</button>
-    </form>
-    {%- endfor %}
-    <form method="post" action="/catalog/edit" class="inline-form">
-      <input type="hidden" name="op" value="add_work_credit">
-      <input type="hidden" name="work" value="{{ work.id }}">
-      <input type="hidden" name="return_to" value="{{ path }}">
-      <label>Artist <input name="person" placeholder="Artist page link or id" required></label>
-      <label>Role
-        <select name="role">
-          {%- for choice in work_roles %}
-          <option value="{{ choice.value }}"{% if choice.selected %} selected{% endif %}>{{ choice.label }}</option>
-          {%- endfor %}
-        </select>
-      </label>
-      <button type="submit">Add credit</button>
-    </form>
-  </details>
-  <details class="inline-edit">
-    <summary>Part of another work</summary>
-    <form method="post" action="/catalog/edit" class="inline-form">
-      <input type="hidden" name="op" value="set_placement">
-      <input type="hidden" name="work" value="{{ work.id }}">
-      <input type="hidden" name="from_parent" value="{% if let Some(parent) = parent_id %}{{ parent }}{% endif %}">
-      <input type="hidden" name="from_position" value="{% if let Some(position) = work.position %}{{ position }}{% endif %}">
-      <input type="hidden" name="return_to" value="{{ path }}">
-      <label>Whole work <input name="to_parent" value="{% if let Some(parent) = parent_id %}{{ parent }}{% endif %}" placeholder="Work page link or id; blank for none"></label>
-      <label>Movement number <input name="to_position" type="number" min="1" value="{% if let Some(position) = work.position %}{{ position }}{% endif %}"></label>
-      <button type="submit">Save</button>
-    </form>
-  </details>
-</section>
-{%- endif %}
+</div>
 
 {% call catalog::curation_footer("work", work.id, path, can, work.locked) %}{% endcall %}
 {% endblock %}

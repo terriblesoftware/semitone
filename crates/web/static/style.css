@@ -162,7 +162,7 @@ img { max-width: 100%; }
 
 /* Page header: what this page is, and what you can do here. */
 .page-header { display: flex; gap: var(--space-5); align-items: flex-end; flex-wrap: wrap; margin-bottom: var(--space-5); }
-.page-header-main { flex: 1; min-width: 0; }
+.page-header-main { flex: 1 1 18rem; min-width: 0; }
 .page-header h1 { margin-bottom: var(--space-1); }
 .page-header .meta { color: var(--muted); margin: 0; }
 .page-header .meta a { color: inherit; }
@@ -321,12 +321,12 @@ a.quiet:hover { color: var(--accent); text-decoration: underline; }
   display: grid; padding: var(--space-1); background: var(--surface);
   border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-pop);
 }
-.menu-items a, .menu-items button {
+.menu-items:not(.menu-wide) a, .menu-items:not(.menu-wide) button {
   display: flex; justify-content: flex-start; width: 100%; text-align: left;
   padding: var(--space-2) var(--space-3); border-radius: var(--radius-s); border: 0;
   background: none; color: var(--text); font-weight: 450; font-size: var(--text-s); text-decoration: none;
 }
-.menu-items a:hover, .menu-items button:hover { background: var(--surface-2); color: var(--text); }
+.menu-items:not(.menu-wide) a:hover, .menu-items:not(.menu-wide) button:hover { background: var(--surface-2); color: var(--text); }
 .menu-items button.danger { color: var(--danger); }
 .menu-items hr { border: 0; border-top: 1px solid var(--border); margin: var(--space-1) 0; }
 .menu-items form { margin: 0; }
@@ -388,7 +388,8 @@ a.rank-title:hover { color: var(--accent); text-decoration: underline; }
 .history li > div { display: grid; min-width: 0; }
 .history .muted { font-size: var(--text-s); }
 .history-figures { display: flex; gap: var(--space-2); align-items: baseline; white-space: nowrap; }
-.rankings { display: grid; gap: var(--space-5); grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); }
+.rankings { display: grid; gap: var(--space-5); grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); align-items: start; margin-bottom: var(--space-5); }
+.rankings > .card { margin-bottom: 0; }
 .rankings .card { margin-bottom: 0; }
 .rankings + .card, .rankings + section { margin-top: var(--space-5); }
 
@@ -513,3 +514,36 @@ button.vote[aria-pressed="true"] { color: var(--accent); background: var(--accen
 .inline-form .grow { flex: 1; min-width: 14rem; }
 .narrow-input { width: 6rem; }
 .edit-section h3 { font-size: var(--text-m); }
+
+.page-header .stats { margin: var(--space-3) 0 0; }
+.page-header .art.large { align-self: center; }
+.menu-items.menu-wide { width: min(24rem, 90vw); padding: var(--space-3); }
+.actions { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+.page-actions.menu { align-self: center; }
+.menu-items.menu-wide { text-align: left; }
+
+/* Top lists (profile, charts, reports): artists across the page in two
+   columns, then works and recordings side by side, so titles have room. */
+.rankings.top-lists { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rankings.top-lists > .ranking:first-child { grid-column: 1 / -1; }
+.rankings.top-lists > .ranking:first-child .rows { columns: 2; column-gap: var(--space-6); }
+.rankings.top-lists > .ranking:first-child .row { break-inside: avoid; }
+@media (max-width: 56rem) {
+  .rankings.top-lists { grid-template-columns: minmax(0, 1fr); }
+  .rankings.top-lists > .ranking:first-child .rows { columns: 1; }
+}
+
+/* Phones: room for titles over decoration. */
+@media (max-width: 40rem) {
+  .card { padding: var(--space-4); }
+  .row { gap: var(--space-2); }
+  .row .art { width: 2.25rem; height: 2.25rem; }
+  .row-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
+  .row-figures .badge { display: none; }
+  .page-header .art.large { width: 4.5rem; height: 4.5rem; font-size: 1.5rem; }
+  .page-header, .profile-hero { gap: var(--space-4); }
+  .stat-value { font-size: 1.4rem; }
+}
+@media (max-width: 40rem) {
+  .profile-hero .art.large { width: 4.5rem; height: 4.5rem; font-size: 1.5rem; }
+}

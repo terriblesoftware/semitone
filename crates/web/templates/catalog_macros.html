@@ -80,3 +80,18 @@
   </div>
 </section>
 {%- endmacro %}
+
+{#- Who listens to an entry, most first. #}
+{%- macro listeners_card(listeners) %}
+<section class="card">
+  <h2>Who listens</h2>
+  <ol class="rows">
+    {%- for listener in listeners %}
+    <li class="row">
+      <div class="row-body"><a class="row-title" href="/user/{{ listener.username }}">{{ listener.name }}</a></div>
+      <span class="row-figures"><span title="{{ listener.time.exact() }}">{{ listener.time }}</span></span>
+    </li>
+    {%- endfor %}
+  </ol>
+</section>
+{%- endmacro %}

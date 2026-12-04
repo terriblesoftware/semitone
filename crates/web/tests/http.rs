@@ -689,7 +689,7 @@ mod catalog_pages {
         assert!(!page.contains("rename_work"));
 
         register(&mut browser, "editor", "").await;
-        let page = body(browser.get(&format!("/work/{id}")).await).await;
+        let page = body(browser.get(&format!("/work/{id}/edit")).await).await;
         assert!(
             page.contains(r#"value="rename_work""#),
             "signed-in users can edit"
@@ -1044,8 +1044,10 @@ mod catalog_pages {
         assert!(
             page.contains("Winterreise, D. 911")
                 && page.contains("Work created.")
-                && page.contains("Add a movement")
+                && page.contains("Who wrote it?")
         );
+        // A new work opens on its edit page.
+        let work = work.strip_suffix("/edit").unwrap().to_owned();
 
         let id = work.trim_start_matches("/work/");
         for (position, title) in [("1", "Gute Nacht"), ("2", "Die Wetterfahne")] {
@@ -1069,8 +1071,9 @@ mod catalog_pages {
         );
         assert!(first < second, "movements in order");
         assert!(page.contains("Movement added."));
+        let edit = body(browser.get(&format!("{work}/edit")).await).await;
         assert!(
-            page.contains(r#"name="position" type="number" min="1" value="3""#),
+            edit.contains(r#"name="position" type="number" min="1" value="3""#),
             "next position suggested"
         );
 
@@ -1128,7 +1131,8 @@ mod catalog_pages {
 
         let page = body(browser.get(&format!("/recording/{recording}")).await).await;
         assert!(page.contains(&format!(r#"Recording of <a href="/work/{w}">Aria</a>"#)));
-        assert!(page.contains("Remove Glenn Gould (performer)"));
+        let edit = body(browser.get(&format!("/recording/{recording}/edit")).await).await;
+        assert!(edit.contains(r#"aria-label="Remove Glenn Gould""#));
         assert_eq!(
             browser.get("/artist/999999").await.status(),
             StatusCode::NOT_FOUND
@@ -1331,7 +1335,7 @@ mod listenbrainz_api {
             work.contains("<h2>Performances</h2>") && work.contains("2 of 2 movements"),
             "{work}"
         );
-        assert!(work.contains("You have heard 2 of 2 movements."));
+        assert!(work.contains("You've heard 2 of 2"));
         let at = work.find(r#"href="/performance/"#).unwrap() + 1;
         let link: String = work[at + 5..].chars().take_while(|c| *c != '"').collect();
         let performance = body(browser.get(&link).await).await;
@@ -1496,7 +1500,7 @@ mod listenbrainz_api {
             .take_while(char::is_ascii_digit)
             .collect();
         let page = body(browser.get(&format!("/recording/{recording}")).await).await;
-        assert!(page.contains("Belongs to another recording"));
+        assert!(page.contains(r#"value="match_source_track""#));
         let at = page.find(r#"name="track" value=""#).unwrap() + r#"name="track" value=""#.len();
         let track: String = page[at..]
             .chars()

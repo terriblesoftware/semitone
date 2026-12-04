@@ -1,77 +1,65 @@
 {% extends "layout.html" %}
 {% import "catalog_macros.html" as catalog %}
+{%- import "art_macros.html" as art_macros %}
 {% block title %}{{ person.name }}{% endblock %}
 {% block content %}
-<p class="eyebrow">Artist{% if person.locked %} · <span class="badge">Locked</span>{% endif %}</p>
-<div class="title-row">
-  <h1>{{ person.name }}</h1>
-  <a class="button secondary small" href="/artist/{{ person.id }}/edit">Edit artist</a>
+<div class="page-header">
+  {% call art_macros::art(art, "large round") %}{% endcall %}
+  <div class="page-header-main">
+    <p class="eyebrow">Artist{% if person.locked %} · <span class="badge">Locked</span>{% endif %}</p>
+    <h1>{{ person.name }}</h1>
+    {% call catalog::totals_stats(person.totals) %}{% endcall %}
+  </div>
+  <div class="page-actions">
+    <a class="button secondary" href="/browse?kind=works&amp;composer={{ person.id }}">Browse their works</a>
+    <a class="button ghost" href="/artist/{{ person.id }}/edit">{% if can.edit %}Edit{% else %}Details{% endif %}</a>
+  </div>
 </div>
-<p><a href="/browse?kind=works&amp;composer={{ person.id }}">Browse works they composed</a></p>
-{% call catalog::totals_stats(person.totals) %}{% endcall %}
-
-{%- if !listeners.is_empty() %}
-<section class="card">
-  <h2>Who listens</h2>
-  <ul class="history">
-    {%- for listener in listeners %}
-    <li><a href="/user/{{ listener.username }}">{{ listener.name }}</a>
-      <span class="tabular" title="{{ listener.time.exact() }}">{{ listener.time }}</span></li>
-    {%- endfor %}
-  </ul>
-</section>
-{%- endif %}
-
-{{ tags|safe }}
-
-{%- if can.edit %}
-<details class="inline-edit">
-  <summary>Rename</summary>
-  <form method="post" action="/catalog/edit" class="inline-form">
-    <input type="hidden" name="op" value="rename_person">
-    <input type="hidden" name="person" value="{{ person.id }}">
-    <input type="hidden" name="from" value="{{ person.name }}">
-    <input type="hidden" name="return_to" value="{{ path }}">
-    <label>Name <input name="to" value="{{ person.name }}" maxlength="300" required></label>
-    <label>Reason <input name="reason" maxlength="1000" placeholder="optional"></label>
-    <button type="submit">Save</button>
-  </form>
-</details>
-{%- endif %}
 
 <div class="rankings">
+  {%- if !person.composed.is_empty() || person.performed.is_empty() %}
   <section class="card">
     <h2>Composed</h2>
     {%- if person.composed.is_empty() %}
-    <p class="muted">No works credited to this artist as composer.</p>
+    <p class="muted">No works credited to {{ person.name }} as composer.</p>
     {%- else %}
-    <ul class="history">
+    <ol class="rows">
       {%- for work in person.composed %}
-      <li>
-        <div><a class="rank-title" href="/work/{{ work.id }}">{{ work.title }}</a>
-          {%- if let Some(number) = work.catalog_number %}<span class="muted">{{ number }}</span>{% endif %}</div>
-        <span class="tabular" title="{{ work.totals.time.exact() }}">{{ work.totals.time }}</span>
+      <li class="row">
+        <div class="row-body"><a class="row-title" href="/work/{{ work.id }}">{{ work.title }}</a>
+          {%- if let Some(number) = work.catalog_number %}<span class="row-sub">{{ number }}</span>{% endif %}</div>
+        <span class="row-figures"><span title="{{ work.totals.time.exact() }}">{{ work.totals.time }}</span></span>
       </li>
       {%- endfor %}
-    </ul>
+    </ol>
     {%- endif %}
   </section>
+  {%- endif %}
+  {%- if !person.performed.is_empty() || person.composed.is_empty() %}
   <section class="card">
     <h2>Performed</h2>
     {%- if person.performed.is_empty() %}
-    <p class="muted">No recordings credit this artist as performer.</p>
+    <p class="muted">No recordings credit {{ person.name }} as performer.</p>
     {%- else %}
-    <ul class="history">
+    <ol class="rows">
       {%- for recording in person.performed %}
-      <li>
-        <div><a class="rank-title" href="/recording/{{ recording.id }}">{{ recording.title }}</a>
-          <span class="muted">of <a href="/work/{{ recording.work }}">{{ recording.work_title }}</a></span></div>
-        <span class="tabular" title="{{ recording.totals.time.exact() }}">{{ recording.totals.time }}</span>
+      <li class="row">
+        <div class="row-body"><a class="row-title" href="/recording/{{ recording.id }}">{{ recording.title }}</a>
+          {%- if !recording.title.contains(recording.work_title.as_str()) %}<span class="row-sub">of <a class="quiet" href="/work/{{ recording.work }}">{{ recording.work_title }}</a></span>{% endif %}</div>
+        <span class="row-figures"><span title="{{ recording.totals.time.exact() }}">{{ recording.totals.time }}</span></span>
       </li>
       {%- endfor %}
-    </ul>
+    </ol>
     {%- endif %}
   </section>
+  {%- endif %}
+</div>
+
+<div class="rankings">
+{%- if !listeners.is_empty() %}
+{% call catalog::listeners_card(listeners) %}{% endcall %}
+{%- endif %}
+{{ tags|safe }}
 </div>
 
 {% call catalog::curation_footer("artist", person.id, path, can, person.locked) %}{% endcall %}

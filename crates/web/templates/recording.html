@@ -1,43 +1,53 @@
 {% extends "layout.html" %}
-{% import "catalog_macros.html" as catalog %}
+{%- import "catalog_macros.html" as catalog %}
+{%- import "art_macros.html" as art_macros %}
 {% block title %}{{ recording.title }}{% endblock %}
 {% block content %}
-<p class="eyebrow">Recording of <a href="/work/{{ recording.work }}">{{ recording.work_title }}</a>
-  {%- if recording.locked %} · <span class="badge">Locked</span>{% endif %}</p>
-<div class="title-row">
-  <h1>{{ recording.title }}</h1>
-  {%- if let Some(love) = love %}{{ love|safe }}{% endif %}
-  <a class="button secondary small" href="/recording/{{ recording.id }}/edit">Fix track info</a>
+<div class="page-header">
+  {% call art_macros::art(art, "large") %}{% endcall %}
+  <div class="page-header-main">
+    <p class="eyebrow">Recording of <a href="/work/{{ recording.work }}">{{ recording.work_title }}</a>
+      {%- if recording.locked %} · <span class="badge">Locked</span>{% endif %}</p>
+    <h1>{{ recording.title }}</h1>
+    <p class="meta">
+      {%- if recording.credits.is_empty() %}No performers yet
+      {%- else %}
+      {%- for credit in recording.credits %}{% if !loop.first %}, {% endif %}<a href="/artist/{{ credit.person }}">{{ credit.name }}</a>{% if credit.role.as_str() != "primary" %} ({{ credit.role.label()|lower }}){% endif %}{% endfor %}
+      {%- endif %}
+      {%- if let Some((performance, title)) = recording.performance %} · part of <a href="/performance/{{ performance }}">{{ title }}</a>{% endif %}</p>
+    {% call catalog::totals_stats(recording.totals) %}{% endcall %}
+  </div>
+  <div class="page-actions">
+    {%- if let Some(love) = love %}{{ love|safe }}{% endif %}
+    <a class="button secondary" href="/recording/{{ recording.id }}/edit">Fix track info</a>
+  </div>
 </div>
-{%- if !recording.credits.is_empty() %}
-<p class="lede">
-  {%- for credit in recording.credits %}{% if !loop.first %}, {% endif %}<a href="/artist/{{ credit.person }}">{{ credit.name }}</a>{% if credit.role.as_str() != "primary" %} ({{ credit.role.label()|lower }}){% endif %}{% endfor %}
-</p>
-{%- endif %}
-{%- if let Some((performance, title)) = recording.performance %}
-<p>Part of the performance <a href="/performance/{{ performance }}">{{ title }}</a>.</p>
-{%- endif %}
-{% call catalog::totals_stats(recording.totals) %}{% endcall %}
 
+<div class="rankings">
 <section class="card">
-  <h2>Sources</h2>
-  <ul class="history">
+  <h2>Where it was heard</h2>
+  <p class="muted">The tracks at music services that are this recording.</p>
+  <ul class="rows">
     {%- for (source, link) in recording.sources.iter().zip(source_links.iter()) %}
-    <li>
-      <div><span class="rank-title">{{ source.title }}</span>
-        <span class="muted">{{ source.provider.label() }}{% if let Some(release) = source.release %} · {{ release }}{% endif %}</span></div>
-      {%- if let Some(link) = link %}<a href="{{ link }}" rel="noopener noreferrer">Open</a>{% endif %}
+    <li class="row">
+      <div class="row-body">
+        {%- if let Some(link) = link %}<a class="row-title" href="{{ link }}" rel="noopener noreferrer">{{ source.title }}</a>{% else %}<span class="row-title">{{ source.title }}</span>{% endif %}
+        <span class="row-sub">{{ source.provider.label() }}{% if let Some(release) = source.release %} · {{ release }}{% endif %}</span>
+      </div>
       {%- if can.edit %}
-      <details class="inline-edit">
-        <summary>Belongs to another recording</summary>
-        <form method="post" action="/catalog/edit" class="inline-form">
-          <input type="hidden" name="op" value="match_source_track">
-          <input type="hidden" name="track" value="{{ source.id }}">
-          <input type="hidden" name="from" value="{{ recording.id }}">
-          <input type="hidden" name="return_to" value="{{ path }}">
-          <label>Recording <input name="to" placeholder="Recording page link or id; blank to unmatch"></label>
-          <button type="submit" class="secondary">Move</button>
-        </form>
+      <details class="menu row-actions">
+        <summary class="button ghost small icon" aria-label="Actions for {{ source.title }}" title="More">⋯</summary>
+        <div class="menu-items menu-wide">
+          <form method="post" action="/catalog/edit" class="form compact">
+            <input type="hidden" name="op" value="match_source_track">
+            <input type="hidden" name="track" value="{{ source.id }}">
+            <input type="hidden" name="from" value="{{ recording.id }}">
+            <input type="hidden" name="return_to" value="{{ path }}">
+            {% call art_macros::picker("recording", "to", "This track is really…", "Start typing a recording title…") %}{% endcall %}
+            <div class="actions"><button type="submit" class="secondary small">Move track</button>
+              <button type="submit" class="ghost small" name="to" value="">Unmatch</button></div>
+          </form>
+        </div>
       </details>
       {%- endif %}
     </li>
@@ -46,72 +56,7 @@
 </section>
 
 {{ tags|safe }}
-
-{%- if can.edit %}
-<section class="card">
-  <h2>Edit</h2>
-  <details class="inline-edit">
-    <summary>Title</summary>
-    <form method="post" action="/catalog/edit" class="inline-form">
-      <input type="hidden" name="op" value="rename_recording">
-      <input type="hidden" name="recording" value="{{ recording.id }}">
-      <input type="hidden" name="from" value="{{ recording.title }}">
-      <input type="hidden" name="return_to" value="{{ path }}">
-      <label>Title <input name="to" value="{{ recording.title }}" maxlength="500" required></label>
-      <button type="submit">Save</button>
-    </form>
-  </details>
-  <details class="inline-edit">
-    <summary>Performance</summary>
-    <form method="post" action="/catalog/edit" class="inline-form">
-      <input type="hidden" name="op" value="set_performance">
-      <input type="hidden" name="recording" value="{{ recording.id }}">
-      <input type="hidden" name="from" value="{% if let Some((performance, _)) = recording.performance %}{{ performance }}{% endif %}">
-      <input type="hidden" name="return_to" value="{{ path }}">
-      <label>Performance <input name="to" value="{% if let Some((performance, _)) = recording.performance %}{{ performance }}{% endif %}" placeholder="Performance page link or id; blank to ungroup"></label>
-      <button type="submit">Save</button>
-    </form>
-  </details>
-  <details class="inline-edit">
-    <summary>Recording of a different work or movement</summary>
-    <form method="post" action="/catalog/edit" class="inline-form">
-      <input type="hidden" name="op" value="move_recording">
-      <input type="hidden" name="recording" value="{{ recording.id }}">
-      <input type="hidden" name="from" value="{{ recording.work }}">
-      <input type="hidden" name="return_to" value="{{ path }}">
-      <label>Work <input name="to" placeholder="Work page link or id" required></label>
-      <button type="submit">Move</button>
-    </form>
-  </details>
-  <details class="inline-edit">
-    <summary>Credits</summary>
-    {%- for credit in recording.credits %}
-    <form method="post" action="/catalog/edit" class="inline">
-      <input type="hidden" name="op" value="remove_recording_credit">
-      <input type="hidden" name="recording" value="{{ recording.id }}">
-      <input type="hidden" name="person" value="{{ credit.person }}">
-      <input type="hidden" name="role" value="{{ credit.role.as_str() }}">
-      <input type="hidden" name="return_to" value="{{ path }}">
-      <button type="submit" class="small danger">Remove {{ credit.name }} ({{ credit.role.label()|lower }})</button>
-    </form>
-    {%- endfor %}
-    <form method="post" action="/catalog/edit" class="inline-form">
-      <input type="hidden" name="op" value="add_recording_credit">
-      <input type="hidden" name="recording" value="{{ recording.id }}">
-      <input type="hidden" name="return_to" value="{{ path }}">
-      <label>Artist <input name="person" placeholder="Artist page link or id" required></label>
-      <label>Role
-        <select name="role">
-          {%- for choice in performance_roles %}
-          <option value="{{ choice.value }}"{% if choice.selected %} selected{% endif %}>{{ choice.label }}</option>
-          {%- endfor %}
-        </select>
-      </label>
-      <button type="submit">Add credit</button>
-    </form>
-  </details>
-</section>
-{%- endif %}
+</div>
 
 {% call catalog::curation_footer("recording", recording.id, path, can, recording.locked) %}{% endcall %}
 {% endblock %}
