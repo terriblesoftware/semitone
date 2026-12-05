@@ -19,6 +19,10 @@ use url::Url;
 /// Minimum spacing between requests (MusicBrainz policy).
 const SPACING: Duration = Duration::from_secs(1);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
+/// Tries per request when MusicBrainz answers `503`.
+const ATTEMPTS: u32 = 3;
+/// The first pause before retrying a refused request; it doubles each time.
+const RETRY_PAUSE: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Error)]
 pub enum MusicBrainzError {
@@ -168,12 +172,114 @@ impl MusicBrainz {
         Ok(raw.and_then(wire::Work::into_model))
     }
 
-    /// GETs `path` (relative to the base), waiting for a free rate slot.
-    /// `404` means "no such entity".
+    /// Artists whose name, sort name or an alias is `name`, with their
+    /// search scores (100 is an exact match), best first.
+    pub async fn search_artists(
+        &self,
+        name: &str,
+    ) -> Result<Vec<(MbArtist, u8)>, MusicBrainzError> {
+        #[derive(Deserialize)]
+        struct Response {
+            #[serde(default)]
+            artists: Vec<Hit>,
+        }
+        #[derive(Deserialize)]
+        struct Hit {
+            #[serde(flatten)]
+            artist: wire::Artist,
+            #[serde(default)]
+            score: u8,
+        }
+        let phrase = lucene_terms(name);
+        if phrase.is_empty() {
+            return Ok(Vec::new());
+        }
+        let query = format!("\"{phrase}\"");
+        let found: Option<Response> = self
+            .get_with("artist", &[("query", &query), ("limit", "3")])
+            .await?;
+        Ok(found
+            .map(|r| r.artists)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|hit| Some((hit.artist.into_model()?, hit.score)))
+            .collect())
+    }
+
+    /// Works `artist` is linked to (as composer, lyricist, …) whose title
+    /// matches `title`, best first: those MusicBrainz scores at least 90.
+    pub async fn search_works(
+        &self,
+        artist: Mbid,
+        title: &str,
+    ) -> Result<Vec<Mbid>, MusicBrainzError> {
+        #[derive(Deserialize)]
+        struct Response {
+            #[serde(default)]
+            works: Vec<Hit>,
+        }
+        #[derive(Deserialize)]
+        struct Hit {
+            id: String,
+            #[serde(default)]
+            score: u8,
+        }
+        let title = lucene_terms(title);
+        if title.is_empty() {
+            return Ok(Vec::new());
+        }
+        let query = format!("arid:{artist} AND work:({title})");
+        let found: Option<Response> = self
+            .get_with("work", &[("query", &query), ("limit", "5")])
+            .await?;
+        Ok(found
+            .map(|r| r.works)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|hit| hit.score >= 90)
+            .filter_map(|hit| Mbid::parse(&hit.id).ok())
+            .collect())
+    }
+
+    /// GETs `path` (relative to the base) with `inc`, waiting for a free
+    /// rate slot. `404` means "no such entity".
     async fn get<T: DeserializeOwned>(
         &self,
         path: &str,
         inc: &str,
+    ) -> Result<Option<T>, MusicBrainzError> {
+        if inc.is_empty() {
+            self.get_with(path, &[]).await
+        } else {
+            self.get_with(path, &[("inc", inc)]).await
+        }
+    }
+
+    /// GETs `path` with `params`. MusicBrainz refuses requests with `503`
+    /// when it is busy or the client is over its rate; such a refusal is
+    /// retried after a pause (2 s, then 4 s) before giving up.
+    async fn get_with<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        params: &[(&str, &str)],
+    ) -> Result<Option<T>, MusicBrainzError> {
+        let mut pause = RETRY_PAUSE;
+        for _ in 1..ATTEMPTS {
+            match self.get_once(path, params).await {
+                Err(MusicBrainzError::Unavailable(_)) => {
+                    tokio::time::sleep(pause).await;
+                    pause *= 2;
+                }
+                other => return other,
+            }
+        }
+        self.get_once(path, params).await
+    }
+
+    async fn get_once<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        params: &[(&str, &str)],
     ) -> Result<Option<T>, MusicBrainzError> {
         self.wait_for_slot().await;
         let mut url = self
@@ -181,8 +287,8 @@ impl MusicBrainz {
             .join(path)
             .map_err(|_| MusicBrainzError::Unexpected(StatusCode::BAD_REQUEST))?;
         url.query_pairs_mut().append_pair("fmt", "json");
-        if !inc.is_empty() {
-            url.query_pairs_mut().append_pair("inc", inc);
+        for (name, value) in params {
+            url.query_pairs_mut().append_pair(name, value);
         }
         let response = self.http.get(url).send().await?;
         match response.status() {
@@ -210,6 +316,18 @@ impl MusicBrainz {
     }
 }
 
+/// `text` as plain search words: Lucene's operators and special characters
+/// become spaces, so titles like `Op. 48: I. Allegro` search as words.
+fn lucene_terms(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect::<String>()
+        .split_whitespace()
+        .filter(|w| !matches!(*w, "AND" | "OR" | "NOT" | "TO"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// The name to show for a MusicBrainz artist. MusicBrainz names artists in
 /// their own script (矢代秋雄, Игорь Стравинский) and gives a Latin sort
 /// name ("Yashiro, Akio"); the providers Semitone hears from use the Latin
@@ -234,7 +352,20 @@ fn readable_name(name: &str, sort_name: Option<&str>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::readable_name;
+    use super::{lucene_terms, readable_name};
+
+    #[test]
+    fn search_terms_are_plain_words() {
+        assert_eq!(
+            lucene_terms("Piano Concerto No. 3, Op. 48"),
+            "Piano Concerto No 3 Op 48"
+        );
+        assert_eq!(
+            lucene_terms("Symphony No. 3 \"Liturgique\" AND (x)"),
+            "Symphony No 3 Liturgique x"
+        );
+        assert_eq!(lucene_terms("Dvořák"), "Dvořák");
+    }
 
     #[test]
     fn names_in_other_scripts_use_their_latin_sort_name() {
@@ -284,7 +415,7 @@ mod wire {
     }
 
     #[derive(Debug, Deserialize)]
-    struct Artist {
+    pub(super) struct Artist {
         id: String,
         name: String,
         #[serde(rename = "sort-name")]
@@ -317,7 +448,7 @@ mod wire {
     }
 
     impl Artist {
-        fn into_model(self) -> Option<MbArtist> {
+        pub(super) fn into_model(self) -> Option<MbArtist> {
             let name = super::readable_name(&self.name, self.sort_name.as_deref());
             Some(MbArtist {
                 id: Mbid::parse(&self.id).ok()?,

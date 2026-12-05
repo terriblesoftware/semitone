@@ -48,25 +48,40 @@ impl App {
         if subject.recording_mbid.is_some() {
             return Ok(());
         }
-        let mbid = match &subject.lookup {
-            EnrichmentLookup::Recording(mbid) => *mbid,
-            EnrichmentLookup::Isrc(isrc) => {
-                match musicbrainz.recordings_by_isrc(isrc).await?.first() {
-                    Some(&first) => first,
-                    None => return Ok(()),
-                }
-            }
-        };
-        let Some(found) = musicbrainz.recording(mbid).await? else {
-            return Ok(());
-        };
-        Enrichment {
+        let enrichment = Enrichment {
             app: self,
             musicbrainz,
+        };
+        let mbid = match &subject.lookup {
+            EnrichmentLookup::Recording(mbid) => Some(*mbid),
+            EnrichmentLookup::Isrc(isrc) => {
+                musicbrainz.recordings_by_isrc(isrc).await?.first().copied()
+            }
+        };
+        let found = match mbid {
+            Some(mbid) => musicbrainz.recording(mbid).await?,
+            None => None,
+        };
+        match found {
+            Some(found) if !found.works.is_empty() => {
+                enrichment
+                    .recording(subject.recording, subject.work, &found)
+                    .await
+            }
+            Some(found) => {
+                enrichment
+                    .recording(subject.recording, subject.work, &found)
+                    .await?;
+                enrichment
+                    .find_composer(subject.recording, subject.work)
+                    .await
+            }
+            None => {
+                enrichment
+                    .find_composer(subject.recording, subject.work)
+                    .await
+            }
         }
-        .recording(subject.recording, subject.work, &found)
-        .await?;
-        Ok(())
     }
 }
 
@@ -138,6 +153,111 @@ impl Enrichment<'_> {
         };
         self.credit(recording, whole_work, &mb_work, &found.performers)
             .await
+    }
+
+    /// Finds the composer of a whole work MusicBrainz could not reach from
+    /// the recording (its ISRC is unknown there, or it names no work). Each
+    /// artist the provider listed is tried as the composer, in order: the
+    /// artist is looked up by name (MusicBrainz knows Рахманинов as "Sergei
+    /// Rachmaninoff" only by alias), then that artist's works are searched
+    /// for the local title. A work counts only if MusicBrainz credits that
+    /// very artist as its composer and its title carries the same numbers
+    /// (No. 1, Op. 28) as the local one. Performer credits are left alone:
+    /// without a MusicBrainz recording there is no telling whether the
+    /// composer also plays.
+    async fn find_composer(
+        &self,
+        recording: RecordingId,
+        work: WorkId,
+    ) -> Result<(), InternalError> {
+        /// Artists tried, in the provider's order (composers come first).
+        const CANDIDATES: usize = 3;
+        let db = self.app.db.pool();
+        let Some(root) = catalog::root_work(db, work).await? else {
+            return Ok(());
+        };
+        if root.has_composer || root.mbid.is_some() {
+            return Ok(());
+        }
+        let credited = catalog::recording_credits(db, recording).await?;
+        let candidates = credited
+            .iter()
+            .filter(|c| c.role == PerformanceRole::Primary)
+            .take(CANDIDATES);
+        for candidate in candidates {
+            let artists = self.musicbrainz.search_artists(&candidate.name).await?;
+            let Some((artist, _)) = artists
+                .into_iter()
+                .find(|(a, score)| *score >= 95 && same_person(a.name.as_str(), &candidate.name))
+            else {
+                continue;
+            };
+            for found in self
+                .musicbrainz
+                .search_works(artist.id, &root.title)
+                .await?
+            {
+                let Some(mb_work) = self.musicbrainz.work(found).await? else {
+                    continue;
+                };
+                if !mb_work.composers.iter().any(|c| c.id == artist.id) {
+                    continue;
+                }
+                // A movement stands for its whole work.
+                let (whole, whole_title) = match &mb_work.part_of {
+                    Some((parent, _)) => (parent.id, parent.title.as_str()),
+                    None => (mb_work.id, mb_work.title.as_str()),
+                };
+                if numbers(whole_title) != numbers(&root.title) {
+                    continue;
+                }
+                return self
+                    .credit_found_composer(&root, whole, candidate, &artist)
+                    .await;
+            }
+        }
+        Ok(())
+    }
+
+    async fn credit_found_composer(
+        &self,
+        root: &catalog::RootWork,
+        whole: Mbid,
+        person: &CreditedPerson,
+        composer: &MbArtist,
+    ) -> Result<(), InternalError> {
+        let db = self.app.db.pool();
+        // Link the work, unless another local work already is this one (a
+        // duplicate for people to merge; crediting still helps meanwhile).
+        if catalog::find_work_by_mbid(db, whole).await?.is_none() {
+            self.edit(link(EntityRef::Work(root.id), whole)).await?;
+        }
+        if person.mbid.is_none()
+            && catalog::find_person_by_mbid(db, composer.id)
+                .await?
+                .is_none()
+        {
+            self.edit(link(EntityRef::Person(person.id), composer.id))
+                .await?;
+        }
+        if !catalog::has_work_credit(db, root.id, person.id, WorkRole::Composer).await? {
+            self.edit(CatalogEdit::SetWorkCredit {
+                work: root.id,
+                person: person.id,
+                role: WorkRole::Composer,
+                present: true,
+            })
+            .await?;
+        }
+        if root.headline == Headline::Performer {
+            self.edit(CatalogEdit::SetHeadline {
+                work: root.id,
+                from: Headline::Performer,
+                to: Headline::Composer,
+            })
+            .await?;
+        }
+        Ok(())
     }
 
     /// The local work for `mb_work`, moving the recording there if needed.
@@ -319,6 +439,53 @@ impl Enrichment<'_> {
             catalog::insert_work(self.app.db.pool(), title, None, Headline::Performer).await?;
         self.edit(link(EntityRef::Work(work), mbid)).await?;
         Ok(work)
+    }
+}
+
+/// Whether two spellings name the same person: the same words ignoring
+/// case, or the same first and last names around middle names ("Sergei
+/// Rachmaninoff" and "Sergei Vasilievich Rachmaninoff").
+fn same_person(a: &str, b: &str) -> bool {
+    let words = |s: &str| -> Vec<String> { s.split_whitespace().map(str::to_lowercase).collect() };
+    let (a, b) = (words(a), words(b));
+    a == b || (a.len() > 1 && b.len() > 1 && a.first() == b.first() && a.last() == b.last())
+}
+
+/// The numbers in a title, as a set: No. 1, Op. 28 and BWV 988 tell works
+/// of the same name apart.
+fn numbers(title: &str) -> std::collections::BTreeSet<u32> {
+    title
+        .split(|c: char| !c.is_ascii_digit())
+        .filter_map(|n| n.parse().ok())
+        .collect()
+}
+
+#[cfg(test)]
+mod matching_tests {
+    use super::{numbers, same_person};
+
+    #[test]
+    fn people_match_on_first_and_last_name() {
+        assert!(same_person(
+            "Sergei Rachmaninoff",
+            "Sergei Vasilievich Rachmaninoff"
+        ));
+        assert!(same_person("akio yashiro", "Akio Yashiro"));
+        assert!(!same_person("Mao Fujita", "Masayoshi Fujita"));
+        assert!(!same_person("Mao", "Mao Fujita"));
+    }
+
+    #[test]
+    fn titles_are_told_apart_by_their_numbers() {
+        assert_eq!(
+            numbers("Piano Sonata No.1 in D Minor, Op.28"),
+            numbers("Piano Sonata no. 1 in D minor, op. 28")
+        );
+        assert_ne!(
+            numbers("Piano Concerto No. 1, Op. 147"),
+            numbers("Piano Concerto No. 3, Op. 48")
+        );
+        assert_eq!(numbers("Rugby, H.67"), numbers("Rugby, H. 67"));
     }
 }
 

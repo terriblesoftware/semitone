@@ -126,20 +126,45 @@ async fn songs_credit_writers_as_composers_and_unknowns_are_none() {
 }
 
 #[tokio::test]
-async fn requests_are_spaced_a_second_apart_and_503_is_transient() {
+async fn a_busy_musicbrainz_is_retried_after_a_pause() {
     let (server, client) = setup().await;
+    // Busy once, then fine.
     Mock::given(method("GET"))
         .respond_with(ResponseTemplate::new(503))
+        .up_to_n_times(1)
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/ws/2/work/{ARIA}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": ARIA, "title": "Aria", "relations": []
+        })))
+        .expect(1)
         .mount(&server)
         .await;
     let started = Instant::now();
-    for _ in 0..3 {
-        let err = client.work(mbid(ARIA)).await.unwrap_err();
-        assert!(err.is_transient());
-    }
-    // The first request goes immediately; the next two each wait a second.
+    assert!(client.work(mbid(ARIA)).await.unwrap().is_some());
     assert!(
-        started.elapsed() >= std::time::Duration::from_millis(1900),
+        started.elapsed() >= std::time::Duration::from_secs(2),
+        "paused before retrying"
+    );
+}
+
+#[tokio::test]
+async fn a_persistent_503_gives_up_as_transient_after_three_tries() {
+    let (server, client) = setup().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(503))
+        .expect(3)
+        .mount(&server)
+        .await;
+    let started = Instant::now();
+    let err = client.work(mbid(ARIA)).await.unwrap_err();
+    assert!(err.is_transient());
+    // Pauses of 2 s and 4 s between the three tries.
+    assert!(
+        started.elapsed() >= std::time::Duration::from_secs(6),
         "{:?}",
         started.elapsed()
     );

@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT root.id, root.title::text AS \"title!\", root.mbid, root.headline AS \"headline: DbHeadline\",\n                  EXISTS (SELECT 1 FROM work_credits c WHERE c.work_id = root.id AND c.role = 'composer')\n                      AS \"has_composer!\"\n           FROM work_roots wr JOIN works root ON root.id = wr.root_id AND root.merged_into IS NULL\n           WHERE wr.work_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "works",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "mbid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "works",
+            "name": "mbid"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "headline: DbHeadline",
+        "type_info": {
+          "Custom": {
+            "name": "headline",
+            "kind": {
+              "Enum": [
+                "composer",
+                "performer"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "works",
+            "name": "headline"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "has_composer!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "1b60da1b5bb787500321accb8912f9bf792658c7a5688295a723b3cd04cf7967"
+}

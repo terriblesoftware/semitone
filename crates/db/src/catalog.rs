@@ -453,6 +453,42 @@ pub struct WorkState {
     pub locked: bool,
 }
 
+/// The whole work a work belongs to (itself, if it is one).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RootWork {
+    pub id: WorkId,
+    pub title: String,
+    pub mbid: Option<Mbid>,
+    pub headline: Headline,
+    pub has_composer: bool,
+}
+
+pub async fn root_work(
+    executor: impl PgExecutor<'_>,
+    work: WorkId,
+) -> Result<Option<RootWork>, DbError> {
+    let Some(w) = sqlx::query!(
+        r#"SELECT root.id, root.title::text AS "title!", root.mbid, root.headline AS "headline: DbHeadline",
+                  EXISTS (SELECT 1 FROM work_credits c WHERE c.work_id = root.id AND c.role = 'composer')
+                      AS "has_composer!"
+           FROM work_roots wr JOIN works root ON root.id = wr.root_id AND root.merged_into IS NULL
+           WHERE wr.work_id = $1"#,
+        work.get()
+    )
+    .fetch_optional(executor)
+    .await?
+    else {
+        return Ok(None);
+    };
+    Ok(Some(RootWork {
+        id: WorkId::from_raw(w.id),
+        title: w.title,
+        mbid: w.mbid.map(Mbid::from_uuid),
+        headline: w.headline.into(),
+        has_composer: w.has_composer,
+    }))
+}
+
 pub async fn work_state(
     executor: impl PgExecutor<'_>,
     id: WorkId,

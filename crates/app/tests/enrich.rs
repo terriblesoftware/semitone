@@ -415,3 +415,170 @@ async fn tracks_seen_before_enrichment_are_looked_up_on_request(pool: PgPool) {
         Some(0)
     );
 }
+
+const KAPUSTIN: &str = "0d8f5e2a-3a8b-4f6e-9c1d-1f2e3d4c5b6a";
+const CONCERTO: &str = "5c2a7e1b-8d4f-4a3e-b6c9-0e1f2a3b4c5d";
+/// An ISRC MusicBrainz does not know.
+const UNKNOWN_ISRC: &str = "DEZ650900123";
+
+/// "Piano Concerto No. 3, Op. 48: I. Allegro" by "Nikolai Kapustin, Frank
+/// Dupree", whose ISRC MusicBrainz does not know.
+async fn ingest_kapustin(h: &Harness) -> (WorkId, PersonId, RecordingId, SourceTrackId) {
+    let pool = &h.pool;
+    let t = |s: &str| Title::parse(s).unwrap();
+    let person = |id: &str, name: &str| {
+        let (id, name) = (
+            ExternalId::parse(id).unwrap(),
+            PersonName::parse(name).unwrap(),
+        );
+        async move {
+            catalog::find_or_create_person(pool, Provider::Spotify, &id, &name)
+                .await
+                .unwrap()
+        }
+    };
+    let kapustin = person("kapustin", "Nikolai Kapustin").await;
+    let dupree = person("dupree", "Frank Dupree").await;
+    let work = catalog::insert_work(
+        pool,
+        &t("Piano Concerto No. 3, Op. 48"),
+        None,
+        Headline::Performer,
+    )
+    .await
+    .unwrap();
+    let recording = catalog::insert_recording(
+        pool,
+        work,
+        &t("Piano Concerto No. 3, Op. 48: I. Allegro"),
+        None,
+    )
+    .await
+    .unwrap();
+    for (ordinal, p) in [(0, kapustin), (1, dupree)] {
+        catalog::insert_recording_credit(pool, recording, p, PerformanceRole::Primary, ordinal)
+            .await
+            .unwrap();
+    }
+    let track = catalog::insert_source_track(
+        pool,
+        &NewSourceTrack {
+            provider: Provider::Spotify,
+            external_id: &ExternalId::parse("kapustin-3").unwrap(),
+            title: &t("Piano Concerto No. 3, Op. 48: I. Allegro"),
+            duration: ListeningTime::from_secs(400),
+            isrc: Some(&Isrc::parse(UNKNOWN_ISRC).unwrap()),
+            recording_mbid: None,
+            release: None,
+            recording: Some(recording),
+        },
+    )
+    .await
+    .unwrap();
+    (work, kapustin, recording, track)
+}
+
+/// MusicBrainz's artist search finds Kapustin, whose work search finds one
+/// work titled `title`, composed by `composer`.
+async fn mount_work_search(server: &MockServer, title: &str, composer: (&str, &str)) {
+    Mock::given(method("GET"))
+        .and(path("/ws/2/artist"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "artists": [{ "id": KAPUSTIN, "score": 100, "name": "Николай Гиршевич Капустин",
+                          "sort-name": "Kapustin, Nikolai Girshevich" }]
+        })))
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/ws/2/work"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "works": [{ "id": CONCERTO, "score": 100, "title": title }]
+        })))
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/ws/2/work/{CONCERTO}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": CONCERTO, "title": title,
+            "relations": [{ "type": "composer", "direction": "backward", "target-type": "artist",
+                            "artist": { "id": composer.0, "name": composer.1, "sort-name": composer.1 } }]
+        })))
+        .mount(server)
+        .await;
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn a_composer_unknown_by_isrc_is_found_by_searching_works(pool: PgPool) {
+    let h = Harness::new(pool).await;
+    mount_work_search(
+        &h.musicbrainz_server,
+        "Piano Concerto no. 3, op. 48",
+        (KAPUSTIN, "Николай Гиршевич Капустин"),
+    )
+    .await;
+    let (work, kapustin, recording, track) = ingest_kapustin(&h).await;
+
+    h.enrich(track).await;
+
+    // Kapustin, listed first by the provider, is the composer, and the work
+    // now counts towards him; the performer credits stay as they were.
+    let details = h.work(work).await;
+    assert_eq!(details.headline, Headline::Composer);
+    let composers: Vec<_> = details
+        .credits
+        .iter()
+        .filter(|c| c.role == WorkRole::Composer)
+        .map(|c| c.person)
+        .collect();
+    assert_eq!(composers, [kapustin]);
+    assert_eq!(
+        h.performers(recording).await,
+        ["Nikolai Kapustin", "Frank Dupree"]
+    );
+    assert!(
+        h.app
+            .catalog()
+            .recent_edits()
+            .await
+            .unwrap()
+            .iter()
+            .all(|e| e.author == EditAuthor::MusicBrainz)
+    );
+}
+
+/// Asserts enrichment left the Kapustin work untouched.
+async fn untouched(h: &Harness, work: WorkId) {
+    let details = h.work(work).await;
+    assert_eq!(details.headline, Headline::Performer);
+    assert_eq!(details.credits.len(), 0);
+    assert_eq!(h.app.catalog().recent_edits().await.unwrap().len(), 0);
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn a_work_composed_by_someone_else_is_not_taken(pool: PgPool) {
+    let h = Harness::new(pool).await;
+    mount_work_search(
+        &h.musicbrainz_server,
+        "Piano Concerto no. 3, op. 48",
+        (BACH, "Johann Sebastian Bach"),
+    )
+    .await;
+    let (work, _, _, track) = ingest_kapustin(&h).await;
+    h.enrich(track).await;
+    untouched(&h, work).await;
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn a_work_with_other_numbers_is_not_taken(pool: PgPool) {
+    let h = Harness::new(pool).await;
+    // The right composer, but his first concerto, not the third.
+    mount_work_search(
+        &h.musicbrainz_server,
+        "Piano Concerto no. 1, op. 147",
+        (KAPUSTIN, "Николай Гиршевич Капустин"),
+    )
+    .await;
+    let (work, _, _, track) = ingest_kapustin(&h).await;
+    h.enrich(track).await;
+    untouched(&h, work).await;
+}
