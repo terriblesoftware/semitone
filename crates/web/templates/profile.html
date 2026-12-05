@@ -6,39 +6,37 @@
 
 {% block content %}
 <section class="profile-hero">
-  {% call art::art(art, "large round") %}{% endcall %}
+  {% call art::art(art, "large") %}{% endcall %}
   <div class="page-header-main">
     <h1>{{ profile.public_name }}
       {%- if let Some(badge) = profile.role_badge %} <span class="badge">{{ badge }}</span>{% endif %}
       {%- if profile.disabled %} <span class="badge danger">Disabled</span>{% endif %}</h1>
-    <p class="meta">{% if profile.has_display_name %}@{{ profile.username }} · {% endif %}listening since {{ profile.joined }}</p>
-    <div class="profile-stats">
-      <div class="stat"><span class="stat-value" title="{{ listening.lifetime.time.exact() }}">{{ listening.lifetime.time }}</span><span class="stat-label">listened</span></div>
-      <div class="stat"><span class="stat-value">{{ listening.lifetime.scrobbles }}</span><span class="stat-label">scrobbles</span></div>
+    <p class="meta">{% if profile.has_display_name %}{{ profile.username }}, {% endif %}listening since {{ profile.joined }}</p>
+    <div class="page-actions">
+      {%- if is_own %}
+      <a class="button secondary" href="/settings">Settings</a>
+      {%- else if let Some(bookmark) = bookmark %}
+      <a class="button secondary" href="/user/{{ profile.username }}/compare">Compare with you</a>
+      {{ bookmark|safe }}
+      {%- endif %}
     </div>
-  </div>
-  <div class="page-actions">
-    {%- if is_own %}
-    <a class="button secondary" href="/settings">Settings</a>
-    {%- else if let Some(bookmark) = bookmark %}
-    <a class="button secondary" href="/user/{{ profile.username }}/compare">Compare with you</a>
-    {{ bookmark|safe }}
-    {%- endif %}
   </div>
 </section>
 
 <nav class="tabs" aria-label="{{ profile.public_name }}">
   <a href="/user/{{ profile.username }}" aria-current="page">Overview</a>
-  <a href="/user/{{ profile.username }}/history">History</a>
+  <a href="/user/{{ profile.username }}/history">Listening history</a>
   <a href="/user/{{ profile.username }}/reports">Reports</a>
 </nav>
 
+<div class="layout">
+<div>
 {% include "now_playing.html" %}
 
 <section class="card">
   <div class="card-header">
     <h2>Recent listens</h2>
-    {%- if !listening.recent.is_empty() %}<a href="/user/{{ profile.username }}/history">Full history</a>{% endif %}
+    {%- if !listening.recent.is_empty() %}<a href="/user/{{ profile.username }}/history">See all</a>{% endif %}
   </div>
   {%- if listening.recent.is_empty() %}
   <div class="empty">
@@ -50,31 +48,44 @@
   {%- endif %}
 </section>
 
-<div class="card-header">
-  <h2>Top listening <span class="muted">· {{ listening.period }} · <span title="{{ listening.totals.time.exact() }}">{{ listening.totals.time }}</span></span></h2>
-</div>
+<h2>Top listening, {{ listening.period }}</h2>
 {% call rankings::span_controls(controls) %}{% endcall %}
 <div class="rankings top-lists">
-  {% call rankings::ranked("Artists", listening.artists, "Nothing in this period.", listening.metric_is_time, "round") %}{% endcall %}
+  {% call rankings::ranked("Artists", listening.artists, "Nothing in this period.", listening.metric_is_time, "") %}{% endcall %}
   {% call rankings::ranked("Works", listening.works, "Nothing in this period.", listening.metric_is_time, "") %}{% endcall %}
   {% call rankings::ranked("Recordings", listening.recordings, "Nothing in this period.", listening.metric_is_time, "") %}{% endcall %}
 </div>
+</div>
 
-{%- if !loved.is_empty() %}
-<section class="card">
-  <div class="card-header"><h2>Loved</h2></div>
-  <ul class="rows">
-    {%- for entry in loved %}
-    <li class="row">
-      <span class="art {{ entry.art.hue }}" aria-hidden="true">{{ entry.art.initials }}</span>
-      <div class="row-body">
-        <a class="row-title" href="{{ entry.href }}">{{ entry.title }}</a>
-        <span class="row-sub">{{ entry.kind }}{% if !entry.artists.is_empty() %} · {{ entry.artists }}{% endif %}</span>
-      </div>
-      <span class="love-mark" aria-label="Loved">♥</span>
-    </li>
-    {%- endfor %}
-  </ul>
-</section>
-{%- endif %}
+<aside class="sidebar">
+  <section>
+    <h2>Listening</h2>
+    <dl class="facts">
+      <dt>Listened in total</dt><dd title="{{ listening.lifetime.time.exact() }}">{{ listening.lifetime.time }}</dd>
+      <dt>Scrobbles</dt><dd>{{ listening.lifetime.scrobbles }}</dd>
+      <dt>{{ listening.period|capitalize }}</dt><dd title="{{ listening.totals.time.exact() }}">{{ listening.totals.time }}</dd>
+      <dt>Since</dt><dd>{{ profile.joined }}</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2>Loved</h2>
+    {%- if loved.is_empty() %}
+    <p class="muted">Nothing loved yet. Use ♡ on a listen to love its recording.</p>
+    {%- else %}
+    <ul class="rows">
+      {%- for entry in loved %}
+      <li class="row">
+        <span class="art {{ entry.art.hue }} small" aria-hidden="true">{{ entry.art.initials }}</span>
+        <div class="row-body">
+          <a class="row-title" href="{{ entry.href }}">{{ entry.title }}</a>
+          {%- if !entry.artists.is_empty() %}<span class="row-sub">{{ entry.artists }}</span>{% endif %}
+        </div>
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- endif %}
+  </section>
+</aside>
+</div>
 {% endblock %}

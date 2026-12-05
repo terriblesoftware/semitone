@@ -11,7 +11,7 @@ use semitone_app::{App, ListeningProfile};
 use semitone_domain::{
     account::{Role, User, Username},
     listening::ListeningTime,
-    love::{LoveTarget, Loved},
+    love::Loved,
     stats::{DateRange, Metric, NowPlaying, Period, Span, Totals},
 };
 use serde::Deserialize;
@@ -64,7 +64,6 @@ struct LovedRow {
     href: String,
     title: String,
     artists: String,
-    kind: &'static str,
 }
 
 impl LovedRow {
@@ -72,10 +71,6 @@ impl LovedRow {
         Self {
             art: Art::named(&loved.title),
             href: format!("/{}/{}", loved.target.kind(), loved.target.id()),
-            kind: match loved.target {
-                LoveTarget::Recording(_) => "Recording",
-                LoveTarget::Work(_) => "Work",
-            },
             title: loved.title,
             artists: loved.artists.join(", "),
         }

@@ -26,52 +26,6 @@ const ASSETS: &[Asset] = &[
         content_type: "text/javascript; charset=utf-8",
         body: include_bytes!("../static/htmx.min.js"),
     },
-    // Alegreya and Alegreya Sans (SIL Open Font License, static/fonts/OFL.txt).
-    Asset {
-        name: "alegreya-latin-ext-wght-normal.woff2",
-        content_type: "font/woff2",
-        body: include_bytes!("../static/fonts/alegreya-latin-ext-wght-normal.woff2"),
-    },
-    Asset {
-        name: "alegreya-latin-wght-italic.woff2",
-        content_type: "font/woff2",
-        body: include_bytes!("../static/fonts/alegreya-latin-wght-italic.woff2"),
-    },
-    Asset {
-        name: "alegreya-latin-wght-normal.woff2",
-        content_type: "font/woff2",
-        body: include_bytes!("../static/fonts/alegreya-latin-wght-normal.woff2"),
-    },
-    Asset {
-        name: "alegreya-sans-latin-400-normal.woff2",
-        content_type: "font/woff2",
-        body: include_bytes!("../static/fonts/alegreya-sans-latin-400-normal.woff2"),
-    },
-    Asset {
-        name: "alegreya-sans-latin-500-normal.woff2",
-        content_type: "font/woff2",
-        body: include_bytes!("../static/fonts/alegreya-sans-latin-500-normal.woff2"),
-    },
-    Asset {
-        name: "alegreya-sans-latin-700-normal.woff2",
-        content_type: "font/woff2",
-        body: include_bytes!("../static/fonts/alegreya-sans-latin-700-normal.woff2"),
-    },
-    Asset {
-        name: "alegreya-sans-latin-ext-400-normal.woff2",
-        content_type: "font/woff2",
-        body: include_bytes!("../static/fonts/alegreya-sans-latin-ext-400-normal.woff2"),
-    },
-    Asset {
-        name: "alegreya-sans-latin-ext-500-normal.woff2",
-        content_type: "font/woff2",
-        body: include_bytes!("../static/fonts/alegreya-sans-latin-ext-500-normal.woff2"),
-    },
-    Asset {
-        name: "alegreya-sans-latin-ext-700-normal.woff2",
-        content_type: "font/woff2",
-        body: include_bytes!("../static/fonts/alegreya-sans-latin-ext-700-normal.woff2"),
-    },
 ];
 
 pub(crate) fn routes() -> Router<WebState> {
