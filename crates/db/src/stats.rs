@@ -9,8 +9,8 @@ use semitone_domain::{
     catalog::ImageUrl,
     listening::ScrobbleCount,
     stats::{
-        ArtistEntry, Metric, NowPlaying, Ranked, RecentListen, Scope, TimeWindow, TitledEntry,
-        Totals, WorkRef,
+        ArtistEntry, ListenedWork, Metric, NowPlaying, Ranked, RecentListen, Scope, TimeWindow,
+        TitledEntry, Totals, WorkRef,
     },
 };
 use sqlx::PgExecutor;
@@ -269,8 +269,12 @@ pub async fn recent_listens(
                 .zip(row.artist_names)
                 .map(|(id, name)| ArtistEntry { id: PersonId::from_raw(id), name })
                 .collect(),
-            work: work(row.work, row.work_title),
-            whole_work: work(row.root, row.root_title),
+            work: match (work(row.work, row.work_title), work(row.root, row.root_title)) {
+                (Some(movement), Some(of)) => Some(ListenedWork::Movement { movement, of }),
+                (Some(whole), None) => Some(ListenedWork::Whole(whole)),
+                // The root is joined through the work; it cannot exist alone.
+                (None, _) => None,
+            },
             release: row.release,
             image: row.image,
         })

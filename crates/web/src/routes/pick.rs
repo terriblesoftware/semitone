@@ -46,9 +46,18 @@ fn valid_field(field: &str) -> bool {
         && field.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+/// What a picker chooses, from the URL.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum PickKind {
+    Artist,
+    Work,
+    Recording,
+}
+
 async fn pick(
     State(app): State<App>,
-    Path(kind): Path<String>,
+    Path(kind): Path<PickKind>,
     Query(params): Query<HashMap<String, String>>,
 ) -> Result<Response, WebError> {
     let field = params
@@ -69,8 +78,8 @@ async fn pick(
         });
     };
     let found = app.catalog().search(&query).await?;
-    let options: Vec<PickOption> = match kind.as_str() {
-        "artist" => found
+    let options: Vec<PickOption> = match kind {
+        PickKind::Artist => found
             .persons
             .into_iter()
             .map(|p| PickOption {
@@ -80,7 +89,7 @@ async fn pick(
                 detail: String::new(),
             })
             .collect(),
-        "work" => found
+        PickKind::Work => found
             .works
             .into_iter()
             .map(|w| PickOption {
@@ -90,7 +99,7 @@ async fn pick(
                 label: w.title,
             })
             .collect(),
-        "recording" => found
+        PickKind::Recording => found
             .recordings
             .into_iter()
             .map(|r| PickOption {
@@ -100,7 +109,6 @@ async fn pick(
                 label: r.title,
             })
             .collect(),
-        _ => return Err(WebError::NotFound),
     };
     render(&PickResults {
         field,

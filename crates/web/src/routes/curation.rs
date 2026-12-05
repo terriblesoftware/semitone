@@ -336,17 +336,21 @@ async fn merges_page(
     })
 }
 
+/// An editor's answer to a merge proposal, from the URL.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Decision {
+    Accept,
+    Reject,
+}
+
 async fn decide(
     State(app): State<App>,
     SignedIn(actor): SignedIn,
     session: Session,
-    Path((id, decision)): Path<(ProposalId, String)>,
+    Path((id, decision)): Path<(ProposalId, Decision)>,
 ) -> Result<Redirect, WebError> {
-    let accept = match decision.as_str() {
-        "accept" => true,
-        "reject" => false,
-        _ => return Err(WebError::NotFound),
-    };
+    let accept = matches!(decision, Decision::Accept);
     let flash = match app.catalog().resolve_proposal(&actor, id, accept).await {
         Ok(Some(_)) => Flash::notice("Merged."),
         Ok(None) => Flash::notice("Proposal rejected."),

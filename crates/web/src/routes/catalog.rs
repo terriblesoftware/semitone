@@ -56,21 +56,34 @@ pub(super) fn routes() -> Router<WebState> {
 // Shared view pieces
 // ---------------------------------------------------------------------------
 
-/// What the viewer may do on a catalog page.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct Abilities {
+/// What the viewer may do on a catalog page, from least to most. Each
+/// level includes the ones before it, so "may lock but not edit" cannot
+/// be expressed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Abilities {
+    /// Signed out, or the entry is locked against this viewer.
+    Read,
     /// May make ordinary edits to this (unlocked) entry.
-    pub(super) edit: bool,
-    /// May lock, merge, and edit locked entries.
-    pub(super) restructure: bool,
+    Edit,
+    /// May also lock, merge, and edit locked entries.
+    Restructure,
 }
 
 impl Abilities {
     pub(super) fn new(viewer: Option<&User>, locked: bool) -> Self {
-        let restructure = viewer.is_some_and(|v| v.can(Permission::RestructureCatalog));
-        let edit =
-            viewer.is_some_and(|v| v.can(Permission::EditCatalog)) && (!locked || restructure);
-        Self { edit, restructure }
+        match viewer {
+            Some(v) if v.can(Permission::RestructureCatalog) => Self::Restructure,
+            Some(v) if v.can(Permission::EditCatalog) && !locked => Self::Edit,
+            _ => Self::Read,
+        }
+    }
+
+    pub(super) fn edit(self) -> bool {
+        self >= Self::Edit
+    }
+
+    pub(super) fn restructure(self) -> bool {
+        self == Self::Restructure
     }
 }
 
@@ -87,14 +100,14 @@ pub(super) fn entity_path(entity: EntityRef) -> Option<String> {
 
 /// One edit, as history lists show it.
 pub(super) struct EditView {
-    pub(super) id: i64,
+    pub(super) id: EditId,
     pub(super) summary: String,
     pub(super) author: Option<String>,
     pub(super) author_label: String,
     pub(super) when: String,
     pub(super) reason: Option<String>,
-    pub(super) reverts: Option<i64>,
-    pub(super) reverted_by: Option<i64>,
+    pub(super) reverts: Option<EditId>,
+    pub(super) reverted_by: Option<EditId>,
     pub(super) can_revert: bool,
     /// Pages of the entities the edit touched.
     pub(super) links: Vec<String>,
@@ -108,7 +121,7 @@ impl EditView {
             EditAuthor::MusicBrainz => (None, "MusicBrainz".to_owned()),
         };
         Self {
-            id: record.id.get(),
+            id: record.id,
             summary: record.edit.to_string(),
             links: record
                 .edit
@@ -120,8 +133,8 @@ impl EditView {
             author_label,
             when: format::date_time(record.created_at, zone),
             reason: record.reason,
-            reverts: record.reverts.map(EditId::get),
-            reverted_by: record.reverted_by.map(EditId::get),
+            reverts: record.reverts,
+            reverted_by: record.reverted_by,
             can_revert: viewer_can_edit && record.revertible && record.reverted_by.is_none(),
         }
     }
@@ -451,19 +464,43 @@ struct HistoryPage {
     edits: Vec<EditView>,
 }
 
+/// The kinds of catalog page, as their URLs name them.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum PageKind {
+    Artist,
+    Work,
+    Recording,
+    Performance,
+}
+
+impl PageKind {
+    fn entity(self, id: i64) -> EntityRef {
+        match self {
+            Self::Artist => EntityRef::Person(PersonId::from_raw(id)),
+            Self::Work => EntityRef::Work(WorkId::from_raw(id)),
+            Self::Recording => EntityRef::Recording(RecordingId::from_raw(id)),
+            Self::Performance => EntityRef::Performance(PerformanceId::from_raw(id)),
+        }
+    }
+
+    fn noun(self) -> &'static str {
+        match self {
+            Self::Artist => "artist",
+            Self::Work => "work",
+            Self::Recording => "recording",
+            Self::Performance => "performance",
+        }
+    }
+}
+
 async fn history_page(
     State(app): State<App>,
     Viewer(viewer): Viewer,
     chrome: Chrome,
-    Path((kind, id)): Path<(String, i64)>,
+    Path((kind, id)): Path<(PageKind, i64)>,
 ) -> Result<Response, WebError> {
-    let entity = match kind.as_str() {
-        "artist" => EntityRef::Person(PersonId::from_raw(id)),
-        "work" => EntityRef::Work(WorkId::from_raw(id)),
-        "recording" => EntityRef::Recording(RecordingId::from_raw(id)),
-        "performance" => EntityRef::Performance(PerformanceId::from_raw(id)),
-        _ => return Err(WebError::NotFound),
-    };
+    let entity = kind.entity(id);
     let can_edit = viewer
         .as_ref()
         .is_some_and(|v| v.can(Permission::EditCatalog));
@@ -487,7 +524,7 @@ async fn history_page(
         chrome,
         title: match name {
             Some(name) => format!("History of “{name}”"),
-            None => format!("History of {kind} #{id}"),
+            None => format!("History of {} #{id}", kind.noun()),
         },
         back: entity_path(entity).unwrap_or_else(|| "/".to_owned()),
     })

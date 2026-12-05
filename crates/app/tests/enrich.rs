@@ -274,7 +274,7 @@ async fn composers_listed_as_artists_become_composers(pool: PgPool) {
     // The movement keeps its place, and everything is linked to MusicBrainz.
     let movement = h.work(ingested.movement).await;
     assert_eq!(
-        movement.ancestors.first().map(|(id, _)| *id),
+        movement.ancestors.first().map(|w| w.id),
         Some(ingested.whole_work)
     );
 

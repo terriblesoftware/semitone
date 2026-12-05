@@ -7,7 +7,7 @@
   {% call art_macros::art(art, "large") %}{% endcall %}
   <div class="page-header-main">
     <p class="eyebrow">Recording of <a href="/work/{{ recording.work }}">{{ recording.work_title }}</a>
-      {%- if let Some((whole, title)) = recording.whole_work %} from <a href="/work/{{ whole }}">{{ title }}</a>{% endif %}
+      {%- if let Some(whole) = recording.whole_work %} from <a href="/work/{{ whole.id }}">{{ whole.title }}</a>{% endif %}
       {%- if recording.locked %} · <span class="badge">Locked</span>{% endif %}</p>
     <h1>{{ recording.title }}</h1>
     <p class="meta">
@@ -15,7 +15,7 @@
       {%- else %}
       {%- for credit in recording.credits %}{% if !loop.first %}, {% endif %}<a href="/artist/{{ credit.person }}">{{ credit.name }}</a>{% if credit.role.as_str() != "primary" %} ({{ credit.role.label()|lower }}){% endif %}{% endfor %}
       {%- endif %}
-      {%- if let Some((performance, title)) = recording.performance %} · part of <a href="/performance/{{ performance }}">{{ title }}</a>{% endif %}</p>
+      {%- if let Some(performance) = recording.performance %} · part of <a href="/performance/{{ performance.id }}">{{ performance.title }}</a>{% endif %}</p>
     {% call catalog::totals_stats(recording.totals) %}{% endcall %}
   </div>
   <div class="page-actions">
@@ -35,7 +35,7 @@
         {%- if let Some(link) = link %}<a class="row-title" href="{{ link }}" rel="noopener noreferrer">{{ source.title }}</a>{% else %}<span class="row-title">{{ source.title }}</span>{% endif %}
         <span class="row-sub">{{ source.provider.label() }}{% if let Some(release) = source.release %} · {{ release }}{% endif %}</span>
       </div>
-      {%- if can.edit %}
+      {%- if can.edit() %}
       <details class="menu row-actions">
         <summary class="button ghost small icon" aria-label="Actions for {{ source.title }}" title="More">⋯</summary>
         <div class="menu-items menu-wide">

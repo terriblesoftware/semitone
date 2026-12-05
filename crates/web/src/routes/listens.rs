@@ -18,7 +18,7 @@ use semitone_domain::{
     account::User,
     listening::ListeningTime,
     love::LoveTarget,
-    stats::{RecentListen, WorkRef},
+    stats::{ListenedWork, RecentListen, WorkRef},
     time_zone::TimeZoneName,
 };
 use serde::Deserialize;
@@ -37,23 +37,37 @@ use crate::{
     redirect::LocalPath,
 };
 
+/// Listens per history page (as the listening service pages them).
+const HISTORY_PAGE: usize = semitone_app::HISTORY_PAGE as usize;
+
 pub(super) fn routes() -> Router<WebState> {
     Router::new()
         .route("/user/{username}/history", get(history))
         .route("/user/{username}/listens/{id}/delete", post(delete))
 }
 
+/// A page to link to, and what to call it.
+pub(super) struct Link {
+    pub(super) href: String,
+    pub(super) title: String,
+}
+
+/// A listen's work as links: the whole work, then the movement if any.
+pub(super) struct WorkLinks {
+    pub(super) whole: Link,
+    pub(super) movement: Option<Link>,
+}
+
 /// One listen, as a row in a list.
 pub(super) struct ListenRow {
-    pub(super) id: i64,
+    pub(super) id: ListenId,
     pub(super) art: Art,
     pub(super) title: String,
     pub(super) recording: Option<String>,
     /// (link, name) per headliner.
     pub(super) artists: Vec<(String, String)>,
-    /// The whole work, then the movement if the recording is of one.
-    pub(super) work: Option<(String, String)>,
-    pub(super) movement: Option<(String, String)>,
+    /// The work, when the row shows it (not when the title already says it).
+    pub(super) work: Option<WorkLinks>,
     /// The work's page, for the menu (even when the row does not show it).
     pub(super) work_link: Option<String>,
     pub(super) release: Option<String>,
@@ -87,28 +101,37 @@ impl ListenRow {
         now: OffsetDateTime,
         loved: Option<&HashSet<RecordingId>>,
     ) -> Self {
-        let link = |w: &WorkRef| (format!("/work/{}", w.id), w.title.clone());
-        let (work, movement) = match (&listen.whole_work, &listen.work) {
-            // The title usually names the work already ("Symphony No. 3:
-            // I. Dies irae"; a song is its own work): repeating it says
-            // nothing, so the row shows the album instead. "Go to work"
-            // stays in the row's menu.
-            (Some(whole), _) if names(&listen.title, &whole.title) => (None, None),
-            (None, Some(work)) if names(&listen.title, &work.title) => (None, None),
-            (Some(whole), Some(movement)) => (Some(link(whole)), Some(link(movement))),
-            (None, work) => (work.as_ref().map(link), None),
-            (Some(whole), None) => (Some(link(whole)), None),
+        let link = |w: &WorkRef| Link {
+            href: format!("/work/{}", w.id),
+            title: w.title.clone(),
         };
+        // The title usually names the work already ("Symphony No. 3:
+        // I. Dies irae"; a song is its own work): repeating it says
+        // nothing, so the row shows the album instead. "Go to work" stays
+        // in the row's menu.
+        let work = listen
+            .work
+            .as_ref()
+            .filter(|work| !names(&listen.title, &work.whole().title))
+            .map(|work| match work {
+                ListenedWork::Whole(whole) => WorkLinks {
+                    whole: link(whole),
+                    movement: None,
+                },
+                ListenedWork::Movement { movement, of } => WorkLinks {
+                    whole: link(of),
+                    movement: Some(link(movement)),
+                },
+            });
         let love = listen.recording.zip(loved).map(|(recording, loved)| {
             LoveButton::compact(LoveTarget::Recording(recording), loved.contains(&recording))
         });
         let work_link = listen
-            .whole_work
+            .work
             .as_ref()
-            .or(listen.work.as_ref())
-            .map(|w| format!("/work/{}", w.id));
+            .map(|w| format!("/work/{}", w.whole().id));
         Self {
-            id: listen.id.get(),
+            id: listen.id,
             work_link,
             art: Art::with_image(
                 listen.release.as_deref().unwrap_or(&listen.title),
@@ -121,7 +144,6 @@ impl ListenRow {
                 .map(|a| (format!("/artist/{}", a.id), a.name))
                 .collect(),
             work,
-            movement,
             when: format::ago(listen.started_at, now, zone),
             when_exact: format::date_time(listen.started_at, zone),
             title: listen.title,
@@ -170,14 +192,41 @@ struct HistoryPage {
 
 #[derive(Deserialize)]
 struct HistoryQuery {
-    /// `<unix seconds>.<listen id>`: show listens older than this one.
+    /// Show listens older than this one.
     before: Option<String>,
 }
 
-fn parse_cursor(cursor: &str) -> Option<(OffsetDateTime, ListenId)> {
-    let (at, id) = cursor.split_once('.')?;
-    let at = OffsetDateTime::from_unix_timestamp_nanos(at.parse().ok()?).ok()?;
-    Some((at, ListenId::from_raw(id.parse().ok()?)))
+/// A place in a listening history: just after a listen, so the next page
+/// starts with the listens older than it. Written in URLs as
+/// `<unix nanoseconds>.<listen id>`; this type owns both directions, so
+/// what a page links to always parses back to the same place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct HistoryCursor {
+    started_at: OffsetDateTime,
+    id: ListenId,
+}
+
+impl HistoryCursor {
+    fn after(listen: &RecentListen) -> Self {
+        Self {
+            started_at: listen.started_at,
+            id: listen.id,
+        }
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        let (at, id) = text.split_once('.')?;
+        Some(Self {
+            started_at: OffsetDateTime::from_unix_timestamp_nanos(at.parse().ok()?).ok()?,
+            id: ListenId::from_raw(id.parse().ok()?),
+        })
+    }
+}
+
+impl std::fmt::Display for HistoryCursor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}.{}", self.started_at.unix_timestamp_nanos(), self.id)
+    }
 }
 
 async fn history(
@@ -188,20 +237,20 @@ async fn history(
     Query(query): Query<HistoryQuery>,
 ) -> Result<Response, WebError> {
     let user = visible_user(&app, viewer.as_ref(), &handle).await?;
-    let before = query.before.as_deref().and_then(parse_cursor);
-    let listens = app.listens().history(&user, before).await?;
-    let older = listens.last().filter(|_| listens.len() >= 50).map(|last| {
-        format!(
-            "/user/{}/history?before={}.{}",
-            user.username,
-            last.started_at.unix_timestamp_nanos(),
-            last.id
-        )
-    });
-    let path = match &query.before {
-        Some(before) => format!("/user/{}/history?before={before}", user.username),
+    let before = query.before.as_deref().and_then(HistoryCursor::parse);
+    let listens = app
+        .listens()
+        .history(&user, before.map(|c| (c.started_at, c.id)))
+        .await?;
+    let page = |cursor: Option<HistoryCursor>| match cursor {
+        Some(cursor) => format!("/user/{}/history?before={cursor}", user.username),
         None => format!("/user/{}/history", user.username),
     };
+    let older = listens
+        .last()
+        .filter(|_| listens.len() >= HISTORY_PAGE)
+        .map(|last| page(Some(HistoryCursor::after(last))));
+    let path = page(before);
     let zone = chrome.time_zone.clone();
     render(&HistoryPage {
         chrome,
@@ -227,13 +276,13 @@ async fn delete(
     State(app): State<App>,
     SignedIn(user): SignedIn,
     session: Session,
-    Path((handle, id)): Path<(String, i64)>,
+    Path((handle, id)): Path<(String, ListenId)>,
     Form(form): Form<DeleteForm>,
 ) -> Result<Response, WebError> {
     if !handle.eq_ignore_ascii_case(user.username.as_str()) {
         return Err(WebError::Forbidden);
     }
-    let flash = if app.listens().delete(&user, ListenId::from_raw(id)).await? {
+    let flash = if app.listens().delete(&user, id).await? {
         Flash::notice("Listen deleted.")
     } else {
         Flash::alert("That listen no longer exists.")
@@ -247,4 +296,21 @@ async fn delete(
             LocalPath::parse(&format!("/user/{}", user.username)).unwrap_or_else(LocalPath::root)
         });
     Ok(Redirect::to(back.as_str()).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn history_cursors_survive_the_url() {
+        let cursor = HistoryCursor {
+            started_at: OffsetDateTime::from_unix_timestamp_nanos(1_700_000_000_123_456_789)
+                .unwrap(),
+            id: ListenId::from_raw(42),
+        };
+        assert_eq!(HistoryCursor::parse(&cursor.to_string()), Some(cursor));
+        assert_eq!(HistoryCursor::parse("nonsense"), None);
+        assert_eq!(HistoryCursor::parse("1.x"), None);
+    }
 }

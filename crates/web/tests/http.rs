@@ -976,7 +976,11 @@ mod catalog_pages {
                 &[("name", "x"), ("vote", "maybe")],
             )
             .await;
-        assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            bad.status(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "rejected before the handler"
+        );
     }
 
     #[sqlx::test(migrator = "semitone_db::MIGRATOR")]

@@ -11,6 +11,8 @@ use crate::{
 };
 
 /// The result of looking an entity up by id. Merged entities redirect.
+pub use crate::stats::WorkRef;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Lookup<T, Id> {
     Found(T),
@@ -87,7 +89,7 @@ pub struct WorkDetails {
     pub headline: Headline,
     pub locked: bool,
     /// Enclosing works, from the root down to the direct parent.
-    pub ancestors: Vec<(WorkId, String)>,
+    pub ancestors: Vec<WorkRef>,
     pub position: Option<Position>,
     pub movements: Vec<MovementLine>,
     /// Credits on this work or any enclosing work.
@@ -100,6 +102,13 @@ pub struct WorkDetails {
 }
 
 /// A performance as a work's page lists it.
+/// A performance, by id and title.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PerformanceRef {
+    pub id: crate::PerformanceId,
+    pub title: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PerformanceLine {
     pub id: crate::PerformanceId,
@@ -139,12 +148,12 @@ pub struct RecordingDetails {
     pub work: WorkId,
     pub work_title: String,
     /// The whole work, when `work` is a movement of it: (id, title).
-    pub whole_work: Option<(WorkId, String)>,
+    pub whole_work: Option<WorkRef>,
     pub locked: bool,
     pub credits: Vec<PerformanceCredit>,
     pub sources: Vec<SourceLine>,
     /// The performance it is grouped into: (id, title).
-    pub performance: Option<(crate::PerformanceId, String)>,
+    pub performance: Option<PerformanceRef>,
     pub totals: Totals,
 }
 

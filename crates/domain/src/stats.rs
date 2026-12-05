@@ -322,13 +322,28 @@ pub struct RecentListen {
     pub recording: Option<crate::RecordingId>,
     /// The headliners, linkable.
     pub artists: Vec<ArtistEntry>,
-    /// The work node the recording performs (a whole work or a movement).
-    pub work: Option<WorkRef>,
-    /// The whole work, when `work` is one of its movements.
-    pub whole_work: Option<WorkRef>,
+    /// What the recording performs, if it is matched.
+    pub work: Option<ListenedWork>,
     pub release: Option<String>,
     /// The release's cover art, when the provider supplied it.
     pub image: Option<String>,
+}
+
+/// The work a listen was of: a whole work, or a movement of one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ListenedWork {
+    Whole(WorkRef),
+    Movement { movement: WorkRef, of: WorkRef },
+}
+
+impl ListenedWork {
+    /// The whole work (the movement's, for a movement).
+    #[must_use]
+    pub fn whole(&self) -> &WorkRef {
+        match self {
+            Self::Whole(work) | Self::Movement { of: work, .. } => work,
+        }
+    }
 }
 
 /// A work, by id and title.

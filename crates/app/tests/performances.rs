@@ -245,8 +245,8 @@ async fn albums_become_performances_that_editors_curate(pool: PgPool) {
         .await
         .ancestors
         .last()
-        .map(|&(parent, _)| Placement {
-            parent,
+        .map(|parent| Placement {
+            parent: parent.id,
             position: Position::FIRST,
         });
     let away = CatalogEdit::SetPlacement {

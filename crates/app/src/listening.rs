@@ -71,7 +71,7 @@ impl App {
 }
 
 /// How many listens a history page shows.
-const HISTORY_PAGE: u16 = 50;
+pub const HISTORY_PAGE: u16 = 50;
 
 impl crate::ListenService<'_> {
     /// A page of `user`'s listens, newest first, older than `before` if given.

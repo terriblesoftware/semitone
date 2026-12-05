@@ -6,8 +6,9 @@ use semitone_domain::{
     PerformanceId, PersonId, ProposalId, RecordingId, SourceTrackId, WorkId,
     browse::{
         Lookup, MergeProposal, MovementLine, PerformanceCredit, PerformanceDetails,
-        PerformanceLine, PersonDetails, PersonLine, RecordingDetails, RecordingLine, SearchQuery,
-        SearchResults, SourceLine, UnmatchedTrack, WorkCredit, WorkDetails, WorkLine,
+        PerformanceLine, PerformanceRef, PersonDetails, PersonLine, RecordingDetails,
+        RecordingLine, SearchQuery, SearchResults, SourceLine, UnmatchedTrack, WorkCredit,
+        WorkDetails, WorkLine, WorkRef,
     },
     catalog::{ExternalId, Headline, Position},
     edit::{EntityKind, MergeTarget},
@@ -163,6 +164,25 @@ pub async fn person(
 // Works
 // ---------------------------------------------------------------------------
 
+/// The works `id` is part of, outermost first.
+async fn ancestors(conn: &mut PgConnection, id: WorkId) -> Result<Vec<WorkRef>, DbError> {
+    Ok(sqlx::query!(
+        r#"SELECT a.ancestor_id, p.title::text AS "title!"
+           FROM work_ancestors a JOIN works p ON p.id = a.ancestor_id
+           WHERE a.work_id = $1 AND a.depth > 0
+           ORDER BY a.depth DESC"#,
+        id.get(),
+    )
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .map(|a| WorkRef {
+        id: WorkId::from_raw(a.ancestor_id),
+        title: a.title,
+    })
+    .collect())
+}
+
 pub async fn work(
     conn: &mut PgConnection,
     id: WorkId,
@@ -187,18 +207,7 @@ pub async fn work(
         return Ok(Lookup::MergedInto(into));
     }
 
-    let ancestors = sqlx::query!(
-        r#"SELECT a.ancestor_id, p.title::text AS "title!"
-           FROM work_ancestors a JOIN works p ON p.id = a.ancestor_id
-           WHERE a.work_id = $1 AND a.depth > 0
-           ORDER BY a.depth DESC"#,
-        id.get(),
-    )
-    .fetch_all(&mut *conn)
-    .await?
-    .into_iter()
-    .map(|a| (WorkId::from_raw(a.ancestor_id), a.title))
-    .collect();
+    let ancestors = ancestors(conn, id).await?;
 
     let movements = sqlx::query!(
         r#"SELECT m.id, m.title::text AS "title!", m.position,
@@ -348,14 +357,20 @@ pub async fn recording(
         title: r.title,
         work: WorkId::from_raw(r.work_id),
         work_title: r.work_title,
-        whole_work: r.root_id.map(WorkId::from_raw).zip(r.root_title),
+        whole_work: r.root_id.zip(r.root_title).map(|(id, title)| WorkRef {
+            id: WorkId::from_raw(id),
+            title,
+        }),
         locked: r.locked,
         credits,
         sources,
         performance: r
             .performance_id
-            .map(PerformanceId::from_raw)
-            .zip(r.performance_title),
+            .zip(r.performance_title)
+            .map(|(id, title)| PerformanceRef {
+                id: PerformanceId::from_raw(id),
+                title,
+            }),
         totals: totals(r.played, r.scrobbles)?,
     }))
 }

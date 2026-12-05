@@ -13,7 +13,7 @@
   </div>
   <div class="page-actions">
     <a class="button secondary" href="/browse?kind=works&amp;composer={{ person.id }}">Browse their works</a>
-    <a class="button ghost" href="/artist/{{ person.id }}/edit">{% if can.edit %}Edit{% else %}Details{% endif %}</a>
+    <a class="button ghost" href="/artist/{{ person.id }}/edit">{% if can.edit() %}Edit{% else %}Details{% endif %}</a>
   </div>
 </div>
 

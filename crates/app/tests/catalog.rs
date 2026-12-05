@@ -267,7 +267,10 @@ async fn movements_form_a_tree_without_cycles(pool: PgPool) {
     );
     assert_eq!(
         h.work_details(second).await.ancestors,
-        [(symphony, "Symphony No. 5".to_owned())]
+        [semitone_domain::browse::WorkRef {
+            id: symphony,
+            title: "Symphony No. 5".to_owned()
+        }]
     );
 
     // The symphony cannot become a movement of its own movement.

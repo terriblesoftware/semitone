@@ -5,7 +5,7 @@
 {% block content %}
 <div class="page-header">
   <div class="page-header-main">
-    <p class="eyebrow">{% if let Some((id, title)) = parent %}Edit movement of <a href="/work/{{ id }}">{{ title }}</a>{% else %}Edit work{% endif %}</p>
+    <p class="eyebrow">{% if let Some(parent) = parent %}Edit movement of <a href="/work/{{ parent.id }}">{{ parent.title }}</a>{% else %}Edit work{% endif %}</p>
     <h1>{{ work.title }}</h1>
   </div>
   <div class="page-actions">
@@ -14,7 +14,7 @@
   </div>
 </div>
 
-{%- if !can.edit %}
+{%- if !can.edit() %}
 <p class="notice">{% if chrome.viewer.is_some() %}This work is locked: only editors can change it.{% else %}<a href="/login?next={{ path|urlencode }}">Sign in</a> to edit this work. Anyone can, and every change can be undone.{% endif %}</p>
 {%- endif %}
 
@@ -25,7 +25,7 @@
     <ul class="credit-list">
       {%- for credit in work.credits %}
       <li class="credit"><a class="quiet" href="/artist/{{ credit.person }}">{{ credit.name }}</a> <span class="role">{{ credit.role.label() }}</span>
-        {%- if can.edit %}
+        {%- if can.edit() %}
         <form method="post" action="/catalog/edit" class="inline">
           <input type="hidden" name="op" value="remove_work_credit">
           <input type="hidden" name="work" value="{{ work.id }}">
@@ -38,7 +38,7 @@
       </li>
       {%- endfor %}
     </ul>
-    {%- if can.edit %}
+    {%- if can.edit() %}
     <form method="post" action="/catalog/edit" class="form compact">
       <input type="hidden" name="op" value="add_work_credit">
       <input type="hidden" name="work" value="{{ work.id }}">
@@ -63,12 +63,12 @@
       <input type="hidden" name="work" value="{{ work.id }}">
       <input type="hidden" name="from" value="{{ work.headline.as_str() }}">
       <input type="hidden" name="return_to" value="{{ path }}">
-      <fieldset class="choices"{% if !can.edit %} disabled{% endif %}>
+      <fieldset class="choices"{% if !can.edit() %} disabled{% endif %}>
         <legend class="visually-hidden">Count listening towards</legend>
         <label class="choice"><input type="radio" name="to" value="composer"{% if by_composer() %} checked{% endif %}> The composer</label>
         <label class="choice"><input type="radio" name="to" value="performer"{% if !by_composer() %} checked{% endif %}> The performers</label>
       </fieldset>
-      {%- if can.edit %}<div><button type="submit" class="secondary">Save</button></div>{% endif %}
+      {%- if can.edit() %}<div><button type="submit" class="secondary">Save</button></div>{% endif %}
     </form>
   </div>
   {%- endif %}
@@ -84,7 +84,7 @@
       {%- endfor %}
     </ol>
     {%- endif %}
-    {%- if can.edit %}
+    {%- if can.edit() %}
     <form method="post" action="/catalog/works" class="inline-form">
       <input type="hidden" name="parent" value="{{ work.id }}">
       <input type="hidden" name="headline" value="{{ work.headline.as_str() }}">
@@ -98,12 +98,12 @@
 
   <div class="edit-section">
     <h3>Part of a larger work?</h3>
-    <p>{% if let Some((id, title)) = parent %}Currently movement {% if let Some(p) = work.position %}{{ p }} {% endif %}of <a href="/work/{{ id }}">{{ title }}</a>.{% else %}Currently a whole work.{% endif %}</p>
-    {%- if can.edit %}
+    <p>{% if let Some(parent) = parent %}Currently movement {% if let Some(p) = work.position %}{{ p }} {% endif %}of <a href="/work/{{ parent.id }}">{{ parent.title }}</a>.{% else %}Currently a whole work.{% endif %}</p>
+    {%- if can.edit() %}
     <form method="post" action="/catalog/edit" class="form compact">
       <input type="hidden" name="op" value="set_placement">
       <input type="hidden" name="work" value="{{ work.id }}">
-      <input type="hidden" name="from_parent" value="{% if let Some((id, _)) = parent %}{{ id }}{% endif %}">
+      <input type="hidden" name="from_parent" value="{% if let Some(parent) = parent %}{{ parent.id }}{% endif %}">
       <input type="hidden" name="from_position" value="{% if let Some(position) = work.position %}{{ position }}{% endif %}">
       <input type="hidden" name="return_to" value="{{ path }}">
       {% call art::picker("work", "to_parent", "Make it a movement of", "Start typing a title… (leave empty for a whole work)") %}{% endcall %}
@@ -125,7 +125,7 @@
       {%- endfor %}
     </ul>
     {%- endif %}
-    {%- if can.edit %}
+    {%- if can.edit() %}
     <form method="post" action="/catalog/performances" class="inline-form">
       <input type="hidden" name="work" value="{{ work.id }}">
       <input type="hidden" name="return_to" value="{{ path }}">
@@ -143,16 +143,16 @@
       <input type="hidden" name="work" value="{{ work.id }}">
       <input type="hidden" name="from" value="{{ work.title }}">
       <input type="hidden" name="return_to" value="{{ path }}">
-      <label class="grow">Title <input name="to" value="{{ work.title }}" maxlength="500" required{% if !can.edit %} disabled{% endif %}></label>
-      {%- if can.edit %}<button type="submit" class="secondary">Rename</button>{% endif %}
+      <label class="grow">Title <input name="to" value="{{ work.title }}" maxlength="500" required{% if !can.edit() %} disabled{% endif %}></label>
+      {%- if can.edit() %}<button type="submit" class="secondary">Rename</button>{% endif %}
     </form>
     <form method="post" action="/catalog/edit" class="inline-form">
       <input type="hidden" name="op" value="set_catalog_number">
       <input type="hidden" name="work" value="{{ work.id }}">
       <input type="hidden" name="from" value="{% if let Some(number) = work.catalog_number %}{{ number }}{% endif %}">
       <input type="hidden" name="return_to" value="{{ path }}">
-      <label class="grow">Catalogue number <input name="to" value="{% if let Some(number) = work.catalog_number %}{{ number }}{% endif %}" maxlength="64" placeholder="e.g. BWV 988"{% if !can.edit %} disabled{% endif %}></label>
-      {%- if can.edit %}<button type="submit" class="secondary">Save</button>{% endif %}
+      <label class="grow">Catalogue number <input name="to" value="{% if let Some(number) = work.catalog_number %}{{ number }}{% endif %}" maxlength="64" placeholder="e.g. BWV 988"{% if !can.edit() %} disabled{% endif %}></label>
+      {%- if can.edit() %}<button type="submit" class="secondary">Save</button>{% endif %}
     </form>
   </div>
 </section>

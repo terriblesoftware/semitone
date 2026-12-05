@@ -46,6 +46,7 @@ pub use imports::{InvalidExport, PlayImportError};
 pub use jellyfin::{
     AddJellyfinServerError, JellyfinPoller, JellyfinServerSummary, LinkJellyfinError,
 };
+pub use listening::HISTORY_PAGE;
 pub use loves::LoveError;
 pub use people::{Comparison, PeopleError};
 pub use semitone_db::api_tokens::ApiTokenSummary;

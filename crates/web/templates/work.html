@@ -6,7 +6,7 @@
 {% block content %}
 {%- if !work.ancestors.is_empty() %}
 <nav class="breadcrumbs" aria-label="Part of">
-  {%- for (ancestor, title) in work.ancestors %}<a href="/work/{{ ancestor }}">{{ title }}</a> › {% endfor %}
+  {%- for ancestor in work.ancestors %}<a href="/work/{{ ancestor.id }}">{{ ancestor.title }}</a> › {% endfor %}
 </nav>
 {%- endif %}
 <div class="page-header">
@@ -17,7 +17,7 @@
     {%- endif %}
     <h1>{{ work.title }}</h1>
     <p class="meta">
-      {%- if work.credits.is_empty() %}No composer yet{% if can.edit %} · <a href="/work/{{ work.id }}/edit">add one</a>{% endif %}
+      {%- if work.credits.is_empty() %}No composer yet{% if can.edit() %} · <a href="/work/{{ work.id }}/edit">add one</a>{% endif %}
       {%- else %}
       {%- for credit in work.credits %}{% if !loop.first %}, {% endif %}<a href="/artist/{{ credit.person }}">{{ credit.name }}</a>{% if credit.role.as_str() != "composer" %} ({{ credit.role.label()|lower }}){% endif %}{% endfor %}
       {%- endif %}
@@ -27,7 +27,7 @@
   </div>
   <div class="page-actions">
     {%- if let Some(love) = love %}{{ love|safe }}{% endif %}
-    <a class="button secondary" href="/work/{{ work.id }}/edit">{% if can.edit %}Edit{% else %}Details{% endif %}</a>
+    <a class="button secondary" href="/work/{{ work.id }}/edit">{% if can.edit() %}Edit{% else %}Details{% endif %}</a>
   </div>
 </div>
 
@@ -99,7 +99,7 @@
         <span class="muted">{% if let Some(mine) = p.mine %}you: <span title="{{ mine.time.exact() }}">{{ mine.time }}</span>{% else %}not heard by you{% endif %}</span>
         {%- endif %}
       </span>
-      {%- if can.edit %}
+      {%- if can.edit() %}
       <div class="row-actions"><a class="button ghost small icon reveal" href="/recording/{{ p.line.id }}/edit" title="Fix track info" aria-label="Fix track info for {{ p.line.title }}">✎</a></div>
       {%- endif %}
     </li>

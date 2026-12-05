@@ -32,7 +32,7 @@
         <span title="{{ recording.totals.time.exact() }}">{{ recording.totals.time }}</span>
         {%- if let Some(time) = mine %}<span class="muted">you: {{ time }}</span>{% endif %}
       </span>
-      {%- if can.edit %}
+      {%- if can.edit() %}
       <div class="row-actions"><a class="button ghost small icon reveal" href="/recording/{{ recording.id }}/edit" title="Fix track info" aria-label="Fix track info for {{ recording.title }}">✎</a></div>
       {%- endif %}
     </li>
@@ -44,7 +44,7 @@
 <section class="card">
   <h2>Curation</h2>
   <p><a href="{{ path }}/history">View the edit history</a></p>
-  {%- if can.edit %}
+  {%- if can.edit() %}
   <details class="inline-edit">
     <summary>Rename this performance</summary>
     <form method="post" action="/catalog/edit" class="inline-form">

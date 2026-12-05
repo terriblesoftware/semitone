@@ -24,8 +24,7 @@ pub(super) fn routes() -> Router<WebState> {
 #[derive(Template)]
 #[template(path = "love_button.html")]
 pub(super) struct LoveButton {
-    kind: &'static str,
-    id: i64,
+    target: LoveTarget,
     loved: bool,
     /// An icon-only heart, for rows in lists.
     compact: bool,
@@ -43,8 +42,7 @@ impl LoveButton {
         };
         let loved = app.loves().is_loved(viewer, target).await?;
         Ok(Some(Self {
-            kind: target.kind(),
-            id: target.id(),
+            target,
             loved,
             compact: false,
         }))
@@ -53,8 +51,7 @@ impl LoveButton {
     /// An icon-only heart for a row, whose loved state is already known.
     pub(super) fn compact(target: LoveTarget, loved: bool) -> Self {
         Self {
-            kind: target.kind(),
-            id: target.id(),
+            target,
             loved,
             compact: true,
         }
@@ -93,8 +90,7 @@ async fn toggle(
     }
     match origin {
         Origin::Htmx => render(&LoveButton {
-            kind: target.kind(),
-            id,
+            target,
             loved: form.loved,
             compact: form.compact,
         }),

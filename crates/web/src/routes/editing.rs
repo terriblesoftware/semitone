@@ -15,7 +15,7 @@ use axum::{
 use semitone_app::App;
 use semitone_domain::{
     PersonId, RecordingId, WorkId,
-    browse::{PerformanceLine, PersonDetails, RecordingDetails, WorkCredit, WorkDetails},
+    browse::{PerformanceLine, PersonDetails, RecordingDetails, WorkCredit, WorkDetails, WorkRef},
     catalog::{Headline, WorkRole},
 };
 
@@ -34,11 +34,19 @@ pub(super) fn routes() -> Router<WebState> {
         .route("/artist/{id}/edit", get(artist))
 }
 
+/// A movement of a work, as the edit page names it.
+struct Movement {
+    id: WorkId,
+    title: String,
+    /// Its number within the work, if known.
+    position: Option<String>,
+}
+
 /// The whole work a recording belongs to, and the movement if it is one.
 struct Piece {
     whole: WorkDetails,
-    /// (id, title, position) when the recording is of a movement.
-    movement: Option<(WorkId, String, Option<String>)>,
+    /// The movement, when the recording is of one.
+    movement: Option<Movement>,
 }
 
 impl Piece {
@@ -81,12 +89,13 @@ async fn recording(
             whole: node,
             movement: None,
         },
-        Some(&(root, _)) => {
-            let movement = (
-                node.id,
-                node.title.clone(),
-                node.position.map(|p| p.to_string()),
-            );
+        Some(root) => {
+            let root = root.id;
+            let movement = Movement {
+                id: node.id,
+                title: node.title.clone(),
+                position: node.position.map(|p| p.to_string()),
+            };
             Piece {
                 whole: resolve(app.catalog().work(root).await?, "work")?,
                 movement: Some(movement),
@@ -113,7 +122,7 @@ struct WorkEdit {
     path: String,
     work: WorkDetails,
     /// The whole work's id, when this is a movement.
-    parent: Option<(WorkId, String)>,
+    parent: Option<WorkRef>,
     roles: Vec<Choice>,
     can: Abilities,
 }

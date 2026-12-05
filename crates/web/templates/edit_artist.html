@@ -12,7 +12,7 @@
     <a class="button ghost" href="/artist/{{ person.id }}/history">History</a>
   </div>
 </div>
-{%- if !can.edit %}
+{%- if !can.edit() %}
 <p class="notice">{% if chrome.viewer.is_some() %}This artist is locked: only editors can change it.{% else %}<a href="/login?next={{ path|urlencode }}">Sign in</a> to edit this artist.{% endif %}</p>
 {%- endif %}
 <section class="card">
@@ -23,8 +23,8 @@
       <input type="hidden" name="person" value="{{ person.id }}">
       <input type="hidden" name="from" value="{{ person.name }}">
       <input type="hidden" name="return_to" value="{{ path }}">
-      <label class="grow">Name <input name="to" value="{{ person.name }}" maxlength="500" required{% if !can.edit %} disabled{% endif %}></label>
-      {%- if can.edit %}<button type="submit" class="secondary">Rename</button>{% endif %}
+      <label class="grow">Name <input name="to" value="{{ person.name }}" maxlength="500" required{% if !can.edit() %} disabled{% endif %}></label>
+      {%- if can.edit() %}<button type="submit" class="secondary">Rename</button>{% endif %}
     </form>
   </div>
   <div class="edit-section">

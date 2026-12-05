@@ -1,5 +1,5 @@
-<form method="post" action="/love/{{ kind }}/{{ id }}" class="inline love"
-      hx-post="/love/{{ kind }}/{{ id }}" hx-swap="outerHTML">
+<form method="post" action="/love/{{ target.kind() }}/{{ target.id() }}" class="inline love"
+      hx-post="/love/{{ target.kind() }}/{{ target.id() }}" hx-swap="outerHTML">
   <input type="hidden" name="loved" value="{% if loved %}false{% else %}true{% endif %}">
   {%- if compact %}
   <input type="hidden" name="compact" value="true">

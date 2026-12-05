@@ -82,8 +82,16 @@ struct VoteForm {
     /// Only used when the tag is new.
     #[serde(default)]
     kind: Option<String>,
-    /// `up`, `down` or `withdraw`.
-    vote: String,
+    vote: VoteChoice,
+}
+
+/// What a tag button asks for.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum VoteChoice {
+    Up,
+    Down,
+    Withdraw,
 }
 
 async fn vote(
@@ -100,19 +108,17 @@ async fn vote(
         .as_deref()
         .and_then(TagKind::parse)
         .unwrap_or(TagKind::Other);
-    let outcome = match form.vote.as_str() {
-        "up" => {
-            app.tags()
-                .vote(&user, target, &form.name, tag_kind, Vote::Up)
+    let tags = app.tags();
+    let outcome = match form.vote {
+        VoteChoice::Up => {
+            tags.vote(&user, target, &form.name, tag_kind, Vote::Up)
                 .await
         }
-        "down" => {
-            app.tags()
-                .vote(&user, target, &form.name, tag_kind, Vote::Down)
+        VoteChoice::Down => {
+            tags.vote(&user, target, &form.name, tag_kind, Vote::Down)
                 .await
         }
-        "withdraw" => app.tags().withdraw(&user, target, &form.name).await,
-        _ => return Err(WebError::BadRequest("unknown vote")),
+        VoteChoice::Withdraw => tags.withdraw(&user, target, &form.name).await,
     };
     let error = match outcome {
         Ok(()) => None,
