@@ -24,9 +24,9 @@
       </div>
       <span class="row-figures">
         {%- if time_first %}
-        <strong title="{{ row.time.exact() }}">{{ row.time }}</strong><span class="muted">{{ row.scrobbles }} scrobbles</span>
+        <strong title="{{ row.time.exact() }}">{{ row.time }}</strong><span class="muted">{{ row.scrobbles }} scrobble{% if row.scrobbles.get() != 1 %}s{% endif %}</span>
         {%- else %}
-        <strong>{{ row.scrobbles }} scrobbles</strong><span class="muted" title="{{ row.time.exact() }}">{{ row.time }}</span>
+        <strong>{{ row.scrobbles }} scrobble{% if row.scrobbles.get() != 1 %}s{% endif %}</strong><span class="muted" title="{{ row.time.exact() }}">{{ row.time }}</span>
         {%- endif %}
       </span>
     </li>
