@@ -208,7 +208,7 @@ impl Enrichment<'_> {
                     Some((parent, _)) => (parent.id, parent.title.as_str()),
                     None => (mb_work.id, mb_work.title.as_str()),
                 };
-                if numbers(whole_title) != numbers(&root.title) {
+                if !same_numbers(&root.title, whole_title) {
                     continue;
                 }
                 return self
@@ -451,8 +451,17 @@ fn same_person(a: &str, b: &str) -> bool {
     a == b || (a.len() > 1 && b.len() > 1 && a.first() == b.first() && a.last() == b.last())
 }
 
-/// The numbers in a title, as a set: No. 1, Op. 28 and BWV 988 tell works
-/// of the same name apart.
+/// Whether a MusicBrainz title carries the local title's numbers (No. 1,
+/// Op. 28 tell works of one name apart). MusicBrainz may add a catalogue
+/// number the local title lacks ("Mouvement symphonique no. 3, H. 83"), but
+/// a title without numbers must match one without numbers, or a bare
+/// "Symphony" would match any symphony of its composer.
+fn same_numbers(local: &str, found: &str) -> bool {
+    let (local, found) = (numbers(local), numbers(found));
+    local == found || (!local.is_empty() && local.is_subset(&found))
+}
+
+/// The numbers in a title, as a set.
 fn numbers(title: &str) -> std::collections::BTreeSet<u32> {
     title
         .split(|c: char| !c.is_ascii_digit())
@@ -462,7 +471,7 @@ fn numbers(title: &str) -> std::collections::BTreeSet<u32> {
 
 #[cfg(test)]
 mod matching_tests {
-    use super::{numbers, same_person};
+    use super::{numbers, same_numbers, same_person};
 
     #[test]
     fn people_match_on_first_and_last_name() {
@@ -477,6 +486,16 @@ mod matching_tests {
 
     #[test]
     fn titles_are_told_apart_by_their_numbers() {
+        assert!(same_numbers(
+            "Symphonic Movement No. 3",
+            "Mouvement symphonique no. 3, H. 83"
+        ));
+        assert!(!same_numbers("Symphony", "Symphony no. 5"));
+        assert!(same_numbers("Orasion", "Oraison"));
+        assert!(!same_numbers(
+            "Piano Concerto No. 3, Op. 48",
+            "Piano Concerto no. 1, op. 147"
+        ));
         assert_eq!(
             numbers("Piano Sonata No.1 in D Minor, Op.28"),
             numbers("Piano Sonata no. 1 in D minor, op. 28")
