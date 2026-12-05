@@ -1,0 +1,6 @@
+{#- A "?" mark that explains the thing beside it, shown on hover, on
+    keyboard focus and on tap (it is focusable). Screen readers get the
+    text as the mark's label. `tip_end` opens leftwards, for marks near the
+    right edge. -#}
+{%- macro tip(text) %}<span class="help" tabindex="0" role="note" aria-label="{{ text }}"><span class="help-mark" aria-hidden="true">?</span><span class="help-text" aria-hidden="true">{{ text }}</span></span>{%- endmacro %}
+{%- macro tip_end(text) %}<span class="help end" tabindex="0" role="note" aria-label="{{ text }}"><span class="help-mark" aria-hidden="true">?</span><span class="help-text" aria-hidden="true">{{ text }}</span></span>{%- endmacro %}

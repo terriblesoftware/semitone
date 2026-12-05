@@ -1,4 +1,5 @@
 {% extends "layout.html" %}
+{%- import "help_macros.html" as help %}
 {% block title %}Settings{% endblock %}
 {% block content %}
 <h1>Settings</h1>
@@ -120,7 +121,7 @@
 </section>
 
 <section class="card" id="tokens">
-  <h2>Other players</h2>
+  <h2>Other players {% call help::tip("A token is a password for one player. Create one per app so you can revoke it alone later. Only listens with a known track length are recorded, because Semitone counts time listened.") %}{% endcall %}</h2>
   <p>Players that scrobble to ListenBrainz (Navidrome, Pano Scrobbler, the Jellyfin ListenBrainz
      plugin, …) can scrobble here instead: set their custom ListenBrainz server to this site's address
      and give them a token. Listens without a track length are skipped, since they carry no listening time.</p>
@@ -176,7 +177,7 @@
       {%- for zone in time_zones %}<option value="{{ zone }}">{% endfor %}
     </datalist>
     <fieldset class="choices">
-      <legend>Who can see your listening</legend>
+      <legend>Who can see your listening {% call help::tip("Public: anyone. Members: people signed in here. Private: only you (and admins), and your listening is left out of charts and of who listens to what.") %}{% endcall %}</legend>
       {%- for option in visibilities %}
       <label class="choice"><input type="radio" name="visibility" value="{{ option.value }}"{% if option.selected %} checked{% endif %}> {{ option.label }}</label>
       {%- endfor %}

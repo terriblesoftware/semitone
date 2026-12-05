@@ -1,4 +1,5 @@
 {% extends "layout.html" %}
+{%- import "help_macros.html" as help %}
 {%- import "ranking_macros.html" as rankings %}
 {% block title %}{{ public_name }} · {{ title }}{% endblock %}
 
@@ -62,7 +63,7 @@
 </section>
 
 <section class="card">
-  <h2>Listening clock</h2>
+  <h2>Listening clock {% call help::tip("Each square is one hour of one weekday; darker means more listening started then.") %}{% endcall %}</h2>
   <p class="muted">When listens started, on {{ public_name }}'s local time.</p>
   <div class="clock-scroll">
     <table class="clock">

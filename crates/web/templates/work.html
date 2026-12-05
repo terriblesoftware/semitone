@@ -1,4 +1,5 @@
 {% extends "layout.html" %}
+{%- import "help_macros.html" as help %}
 {%- import "catalog_macros.html" as catalog %}
 {%- import "art_macros.html" as art_macros %}
 {% block title %}{{ work.title }}{% endblock %}
@@ -33,7 +34,7 @@
 {%- if !work.movements.is_empty() %}
 <section class="card">
   <div class="card-header">
-    <h2>Movements</h2>
+    <h2>Movements {% call help::tip("The parts of this work, in order. Listening to any movement also counts towards the whole work.") %}{% endcall %}</h2>
     {%- if let Some((heard, total)) = completion %}<span class="muted">You've heard {{ heard }} of {{ total }}</span>{% endif %}
   </div>
   <ol class="rows">
@@ -51,7 +52,7 @@
 {%- if !performance_rows.is_empty() %}
 <section class="card">
   <div class="card-header">
-    <h2>Performances</h2>
+    <h2>Performances {% call help::tip("A performance groups the recordings of one rendition, usually one album, so whole performances can be compared. Albums are grouped automatically; create or fix one on the work's edit page.") %}{% endcall %}</h2>
     {%- if performance_rows.len() > 1 %}<span class="muted">Whole renditions compared</span>{% endif %}
   </div>
   <ol class="rows">
@@ -75,7 +76,7 @@
 
 <section class="card">
   <div class="card-header">
-    <h2>Recordings</h2>
+    <h2>Recordings {% call help::tip("Every recording of this work or its movements, most listened first, with who performs on it. ✎ opens a recording's Fix track info page.") %}{% endcall %}</h2>
     {%- if performances.len() > 1 %}<span class="muted">Most listened first</span>{% endif %}
   </div>
   {%- if performances.is_empty() %}

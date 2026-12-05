@@ -1,4 +1,5 @@
 {% extends "layout.html" %}
+{%- import "help_macros.html" as help %}
 {% block title %}Administration{% endblock %}
 {% block content %}
 <h1>Administration</h1>
@@ -7,7 +8,7 @@
 {%- endif %}
 
 <section class="card">
-  <h2>Users</h2>
+  <h2>Users {% call help::tip("Users listen and edit the catalog. Editors can also merge, lock and unlock entries. Admins can also manage users, invites and Jellyfin servers. A role change takes effect immediately.") %}{% endcall %}</h2>
   <div class="table-scroll">
     <table>
       <thead>
@@ -70,7 +71,7 @@
   {%- endif %}
 </section>
 <section class="card" id="musicbrainz">
-  <h2>MusicBrainz</h2>
+  <h2>MusicBrainz {% call help::tip("MusicBrainz is an open music encyclopedia. Semitone asks it who composed what, so works can count towards their composers. Lookups are slow on purpose: MusicBrainz allows about one request a second.") %}{% endcall %}</h2>
   {%- if musicbrainz %}
   <p class="muted">New tracks are looked up in MusicBrainz as they arrive, adding composers, works and
      movements as ordinary catalog edits signed by MusicBrainz (revertible, and never on locked entries).

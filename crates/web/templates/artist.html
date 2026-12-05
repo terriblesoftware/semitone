@@ -1,4 +1,5 @@
 {% extends "layout.html" %}
+{%- import "help_macros.html" as help %}
 {% import "catalog_macros.html" as catalog %}
 {%- import "art_macros.html" as art_macros %}
 {% block title %}{{ person.name }}{% endblock %}
@@ -19,7 +20,7 @@
 <div class="rankings">
   {%- if !person.composed.is_empty() || person.performed.is_empty() %}
   <section class="card">
-    <h2>Composed</h2>
+    <h2>Composed {% call help::tip("Works that credit this artist as composer.") %}{% endcall %}</h2>
     {%- if person.composed.is_empty() %}
     <p class="muted">No works credited to {{ person.name }} as composer.</p>
     {%- else %}
@@ -37,7 +38,7 @@
   {%- endif %}
   {%- if !person.performed.is_empty() || person.composed.is_empty() %}
   <section class="card">
-    <h2>Performed</h2>
+    <h2>Performed {% call help::tip_end("Recordings this artist performs on. Their listening total counts works they composed (when a work counts towards its composer) and recordings they perform on (when it counts towards its performers).") %}{% endcall %}</h2>
     {%- if person.performed.is_empty() %}
     <p class="muted">No recordings credit {{ person.name }} as performer.</p>
     {%- else %}

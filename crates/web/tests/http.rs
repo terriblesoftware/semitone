@@ -451,6 +451,12 @@ async fn profiles_render_rankings_and_period_controls(pool: PgPool) {
     )
     .await;
     assert!(page.contains("Top listening"));
+    // Help marks explain what scrobbles are, readable by screen readers too.
+    assert!(
+        page.contains(
+            r#"class="help end" tabindex="0" role="note" aria-label="Listened is the time"#
+        )
+    );
     assert!(
         page.contains(
             r#"href="/user/listener?period=7d&#38;metric=scrobbles" aria-current="page""#
@@ -1332,7 +1338,7 @@ mod listenbrainz_api {
             .collect();
         let work = body(browser.get(&format!("/work/{id}")).await).await;
         assert!(
-            work.contains("<h2>Performances</h2>") && work.contains("2 of 2 movements"),
+            work.contains("<h2>Performances ") && work.contains("2 of 2 movements"),
             "{work}"
         );
         assert!(work.contains("You've heard 2 of 2"));

@@ -1,3 +1,4 @@
+{%- import "help_macros.html" as help %}
 {#- Shared building blocks for catalog pages. -#}
 
 {%- macro edit_list(edits) %}
@@ -37,7 +38,7 @@
   <p><a href="{{ path }}/history">View the edit history</a></p>
   {%- if can.edit %}
   <details>
-    <summary>Merge this {{ kind }} into another</summary>
+    <summary>Merge this {{ kind }} into another</summary> {% call help::tip("For two entries of the same thing: the other entry is kept, and this one’s listening, credits and history move to it. Editors merge directly; others propose a merge for an editor to review.") %}{% endcall %}
     <form method="post" action="{% if can.restructure %}/catalog/edit{% else %}/catalog/proposals{% endif %}" class="form">
       <input type="hidden" name="op" value="merge">
       <input type="hidden" name="kind" value="{% if kind == "artist" %}person{% else %}{{ kind }}{% endif %}">

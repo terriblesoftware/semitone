@@ -1,11 +1,12 @@
 {% extends "layout.html" %}
+{%- import "help_macros.html" as help %}
 {%- import "art_macros.html" as art %}
 {%- import "catalog_macros.html" as catalog %}
 {% block title %}Fix: {{ recording.title }}{% endblock %}
 {% block content %}
 <div class="page-header">
   <div class="page-header-main">
-    <p class="eyebrow">Fix track info</p>
+    <p class="eyebrow">Fix track info {% call help::tip("Changes here correct the shared catalog, so everyone on this instance sees them, and your past listens move with the recording. Every change is kept in History and can be reverted. Editors can lock entries to stop changes.") %}{% endcall %}</p>
     <h1>{{ recording.title }}</h1>
     <p class="meta">A recording of
       {%- if let Some((id, title, position)) = piece.movement %}

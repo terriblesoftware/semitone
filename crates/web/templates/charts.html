@@ -1,4 +1,5 @@
 {% extends "layout.html" %}
+{%- import "help_macros.html" as help %}
 {%- import "ranking_macros.html" as rankings %}
 {% block title %}Charts{% endblock %}
 
@@ -6,7 +7,7 @@
 <section class="profile-header">
   <div>
     <h1>Charts</h1>
-    <p class="muted">What everyone on this instance has been listening to.</p>
+    <p class="muted">What everyone on this instance has been listening to. {% call help::tip("Everyone with a public or members-only profile counts. Private profiles are left out of charts.") %}{% endcall %}</p>
   </div>
 </section>
 

@@ -1,4 +1,5 @@
 {% extends "layout.html" %}
+{%- import "help_macros.html" as help %}
 {% block title %}Browse{% endblock %}
 
 {% block content %}
@@ -52,7 +53,7 @@
     {%- endfor %}
     {%- if signed_in %}
     <fieldset class="choices">
-      <legend>Your listening</legend>
+      <legend>Your listening {% call help::tip("Narrow the list to what you have or have not heard yet.") %}{% endcall %}</legend>
       {%- for (value, label, checked) in heard %}
       <label class="choice"><input type="radio" name="heard" value="{{ value }}"{% if checked %} checked{% endif %}> {{ label }}</label>
       {%- endfor %}

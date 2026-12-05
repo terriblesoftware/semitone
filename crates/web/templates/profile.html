@@ -1,4 +1,5 @@
 {% extends "layout.html" %}
+{%- import "help_macros.html" as help %}
 {%- import "art_macros.html" as art %}
 {%- import "ranking_macros.html" as rankings %}
 {%- import "listen_macros.html" as listens %}
@@ -35,7 +36,7 @@
 
 <section class="card">
   <div class="card-header">
-    <h2>Recent listens</h2>
+    <h2>Recent listens {% call help::tip("Each row shows how long you listened and when. A ✓ marks a scrobble. ♡ loves the recording; ⋯ goes to the recording, work or artists, fixes wrong track info, or deletes the listen (on your own profile).") %}{% endcall %}</h2>
     {%- if !listening.recent.is_empty() %}<a href="/user/{{ profile.username }}/history">See all</a>{% endif %}
   </div>
   {%- if listening.recent.is_empty() %}
@@ -48,7 +49,7 @@
   {%- endif %}
 </section>
 
-<h2>Top listening, {{ listening.period }}</h2>
+<h2>Top listening, {{ listening.period }} {% call help::tip("Ranked by time listened (how long you heard each) or by scrobbles (how often). An artist here is whoever a work counts towards: its composer for classical works, its performers otherwise. Change that on the work's Fix track info page.") %}{% endcall %}</h2>
 {% call rankings::span_controls(controls) %}{% endcall %}
 <div class="rankings top-lists">
   {% call rankings::ranked("Artists", listening.artists, "Nothing in this period.", listening.metric_is_time, "") %}{% endcall %}
@@ -59,7 +60,7 @@
 
 <aside class="sidebar">
   <section>
-    <h2>Listening</h2>
+    <h2>Listening {% call help::tip_end("Listened is the time you actually heard music, to the second, including partial plays. A listen counts as a scrobble (as on Last.fm) when the track is longer than 30 seconds and you heard at least half of it, or 4 minutes. Plays under 10 seconds are skips and are not recorded.") %}{% endcall %}</h2>
     <dl class="facts">
       <dt>Listened in total</dt><dd title="{{ listening.lifetime.time.exact() }}">{{ listening.lifetime.time }}</dd>
       <dt>Scrobbles</dt><dd>{{ listening.lifetime.scrobbles }}</dd>
@@ -69,7 +70,7 @@
   </section>
 
   <section>
-    <h2>Loved</h2>
+    <h2>Loved {% call help::tip_end("Recordings and works you marked with ♡. Love a recording from any listen, or a work from its page.") %}{% endcall %}</h2>
     {%- if loved.is_empty() %}
     <p class="muted">Nothing loved yet. Use ♡ on a listen to love its recording.</p>
     {%- else %}

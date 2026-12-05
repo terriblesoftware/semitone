@@ -2,7 +2,7 @@
 
    A plain, classic web site, in the manner of the music sites of the
    late 2000s: a solid header bar, a white page of fixed width, bold
-   headings over a thin rule, dense zebra-striped lists, blue links, a
+   headings over a thin rule, dense zebra-striped lists, violet links, a
    sidebar for facts and actions, small bevelled buttons. Nothing glides
    or floats; everything reads at a glance.
 
@@ -16,25 +16,25 @@
 /* 1. Tokens ---------------------------------------------------------------- */
 
 :root {
-  --bar-bg: #24436b;          /* the header bar */
-  --bar-bg-2: #1b3454;        /* its pressed state */
+  --bar-bg: #4a2a6e;          /* the header bar: deep plum */
+  --bar-bg-2: #3a1f58;        /* its pressed state */
   --bar-text: #ffffff;
-  --bar-muted: #b9c8dc;
+  --bar-muted: #d4c6e8;
 
   --bg: #ffffff;
   --frame: #eceff3;           /* behind the page, and table headers */
   --surface: #ffffff;
   --surface-2: #f4f5f7;       /* zebra stripes, quiet fills */
-  --hover: #eaf1fa;
+  --hover: #f2edf9;
   --text: #222222;
   --muted: #6b6b6b;
   --faint: #999999;
   --border: #d6d9de;
   --rule: #c9cdd3;
-  --accent: #1f5aa6;          /* links and primary buttons */
-  --accent-hover: #123f7a;
+  --accent: #6a3d9a;          /* links and primary buttons */
+  --accent-hover: #4d2876;
   --accent-text: #ffffff;
-  --accent-soft: #e6eef9;
+  --accent-soft: #eee6f8;
   --ok: #2d7a3a;
   --ok-soft: #e4f2e6;
   --danger: #b0261c;
@@ -53,11 +53,11 @@
   --page: 1000px;
   --sidebar: 300px;
 
-  /* Data: one sequential blue. */
-  --seq-1: #dbe6f4; --seq-2: #b7cde9; --seq-3: #8eb0dc;
-  --seq-4: #5f8dcb; --seq-5: #346bb5; --seq-6: #1d4a86;
+  /* Data: one sequential purple. */
+  --seq-1: #e9e0f5; --seq-2: #d2c1ec; --seq-3: #b69adf;
+  --seq-4: #9573cc; --seq-5: #7450b0; --seq-6: #523287;
   --seq-empty: #eceef1;
-  --bar: #8eb0dc;
+  --bar: #b69adf;
 
   /* Placeholder art: light tones, chosen per name, never meaningful. */
   --hue-0: #dfe3ee; --hue-1: #dbe8f3; --hue-2: #dcefe2; --hue-3: #f4e7d3;
@@ -68,15 +68,15 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bar-bg: #1a2a40; --bar-bg-2: #13202f; --bar-muted: #9aaac0;
-    --bg: #1b1d21; --frame: #131417; --surface: #1b1d21; --surface-2: #22252a; --hover: #26303d;
+    --bar-bg: #2f1c46; --bar-bg-2: #241536; --bar-muted: #b9a7d3;
+    --bg: #1b1d21; --frame: #131417; --surface: #1b1d21; --surface-2: #22252a; --hover: #2c2638;
     --text: #e2e4e8; --muted: #a0a5ad; --faint: #7a8089; --border: #343840; --rule: #3c4048;
-    --accent: #7fb0ef; --accent-hover: #a9caf5; --accent-text: #0f1826; --accent-soft: #233349;
+    --accent: #b99ae8; --accent-hover: #d3bff2; --accent-text: #1a1026; --accent-soft: #33264a;
     --ok: #7ccf8c; --ok-soft: #1c3322; --danger: #f08a80; --danger-soft: #3a1f1d; --love: #f0807a;
     --shadow-pop: 0 4px 14px rgb(0 0 0 / 0.6);
-    --seq-1: #1d3352; --seq-2: #27477a; --seq-3: #3561a3;
-    --seq-4: #5585c6; --seq-5: #82aae0; --seq-6: #b3cdf0; --seq-empty: #292c32;
-    --bar: #3d6aa8;
+    --seq-1: #2d2142; --seq-2: #3f2d63; --seq-3: #574088;
+    --seq-4: #7859ae; --seq-5: #a283d6; --seq-6: #cbb6ee; --seq-empty: #292c32;
+    --bar: #6f52a3;
     --hue-0: #34384a; --hue-1: #2b3f52; --hue-2: #2b4434; --hue-3: #4a3e2c;
     --hue-4: #4a3038; --hue-5: #3e402b; --hue-6: #2a4446; --hue-7: #42354c;
     --art-ink: #e6e8ee;
@@ -319,7 +319,7 @@ table.compare td { text-align: right; white-space: nowrap; }
 button, .button {
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;
   padding: 4px 12px; font: 700 12px/1.4 var(--font); color: var(--accent-text); cursor: pointer;
-  background: linear-gradient(#3a72bd, var(--accent)); border: 1px solid var(--accent-hover);
+  background: linear-gradient(#8159b5, var(--accent)); border: 1px solid var(--accent-hover);
   border-radius: var(--radius); text-decoration: none; white-space: nowrap;
 }
 button:hover, .button:hover { background: var(--accent-hover); color: var(--accent-text); text-decoration: none; }
@@ -544,4 +544,23 @@ details.inline-edit form { margin: var(--space-2) 0; }
   .row-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   .row-figures .badge { display: none; }
   .stat-value { font-size: 17px; }
+}
+
+/* Help marks: a "?" that explains the thing beside it. */
+.help { position: relative; display: inline-block; vertical-align: middle; margin-left: 4px; cursor: help; outline: none; }
+.help-mark {
+  display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%;
+  border: 1px solid var(--faint); color: var(--muted); background: var(--surface);
+  font: 700 10px/1 var(--font);
+}
+.help:hover .help-mark, .help:focus .help-mark { border-color: var(--accent); color: #ffffff; background: var(--accent); }
+.help-text {
+  display: none; position: absolute; z-index: 40; top: calc(100% + 6px); left: -8px; width: max-content; max-width: min(300px, 80vw);
+  padding: 8px 10px; font: 400 12px/1.45 var(--font); color: var(--text); text-align: left; white-space: normal;
+  background: #fffbe6; border: 1px solid #d9c878; box-shadow: var(--shadow-pop);
+}
+.help.end .help-text { left: auto; right: -8px; }
+.help:hover .help-text, .help:focus .help-text { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .help-text { background: #2e2a1a; border-color: #5c5222; }
 }

@@ -1,5 +1,6 @@
+{%- import "help_macros.html" as help -%}
 <section class="card" id="tags">
-  <h2>Tags</h2>
+  <h2>Tags {% call help::tip("Tags describe what something is: its form (sonata), instrument, or era (baroque). Anyone can add one or vote it up or down; Browse filters by them.") %}{% endcall %}</h2>
   {%- if tags.is_empty() %}
   <p class="muted">No tags yet.{% if signed_in %} Describe this entry: its form, instrument, era…{% endif %}</p>
   {%- else %}
