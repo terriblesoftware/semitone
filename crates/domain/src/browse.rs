@@ -47,7 +47,11 @@ pub struct WorkLine {
 pub struct RecordingLine {
     pub id: RecordingId,
     pub title: String,
+    /// Who it is listed under: the work's composer or its performers,
+    /// whichever the work counts listening towards.
     pub artists: Vec<String>,
+    /// Who performs on it, in credit order.
+    pub performers: Vec<String>,
     /// The work node it performs.
     pub work: WorkId,
     pub work_title: String,

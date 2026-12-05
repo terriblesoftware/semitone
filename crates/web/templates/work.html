@@ -87,7 +87,7 @@
       <span class="rank">{{ loop.index }}</span>
       <div class="row-body">
         <a class="row-title" href="/recording/{{ p.line.id }}">{{ p.line.title }}</a>
-        <span class="row-sub">{{ p.line.artists|join(", ") }}
+        <span class="row-sub">{{ p.line.performers|join(", ") }}
           {%- if p.line.work != work.id %} · <a class="quiet" href="/work/{{ p.line.work }}">{{ p.line.work_title }}</a>{% endif %}</span>
         <meter value="{{ p.value }}" max="{{ p.max }}"></meter>
       </div>

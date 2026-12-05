@@ -45,7 +45,7 @@ async fn follows_isrc_to_recording_to_work() {
         .await;
     Mock::given(method("GET"))
         .and(path(format!("/ws/2/recording/{RECORDING}")))
-        .and(query_param("inc", "artist-credits+work-rels"))
+        .and(query_param("inc", "artist-credits+artist-rels+work-rels"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "id": RECORDING, "title": "Goldberg-Variationen, BWV 988: Aria",
             "artist-credit": [{ "joinphrase": "", "name": "Glenn Gould",
@@ -65,7 +65,7 @@ async fn follows_isrc_to_recording_to_work() {
     );
     let recording = client.recording(mbid(RECORDING)).await.unwrap().unwrap();
     // The malformed artist id is skipped; the valid one is kept.
-    assert_eq!(recording.artists.len(), 1);
+    assert_eq!(recording.performers.len(), 1);
     assert_eq!(recording.works.len(), 1);
     assert_eq!(recording.works[0].id, mbid(ARIA));
 }

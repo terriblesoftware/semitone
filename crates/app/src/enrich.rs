@@ -136,7 +136,7 @@ impl Enrichment<'_> {
             Some((parent, position)) => self.place_under(work, parent, *position).await?,
             None => work,
         };
-        self.credit(recording, whole_work, &mb_work, &found.artists)
+        self.credit(recording, whole_work, &mb_work, &found.performers)
             .await
     }
 

@@ -61,6 +61,8 @@ async fn recording_lines_by_ids(
         r#"SELECT r.id, r.title::text AS "title!", r.work_id, w.title::text AS "work_title!", r.performance_id,
                   array(SELECT p.name::text FROM recording_headliners h JOIN persons p ON p.id = h.person_id
                         WHERE h.recording_id = r.id ORDER BY h.ordinal, p.id) AS "artists!",
+                  array(SELECT p.name::text FROM recording_credits c JOIN persons p ON p.id = c.person_id
+                        WHERE c.recording_id = r.id ORDER BY c.ordinal, p.id) AS "performers!",
                   coalesce(rt.played, 0) AS "played!", coalesce(rt.scrobbles, 0) AS "scrobbles!"
            FROM unnest($1::bigint[]) WITH ORDINALITY AS wanted (id, ord)
            JOIN recordings r ON r.id = wanted.id
@@ -77,6 +79,7 @@ async fn recording_lines_by_ids(
             id: RecordingId::from_raw(r.id),
             title: r.title,
             artists: r.artists,
+            performers: r.performers,
             work: WorkId::from_raw(r.work_id),
             work_title: r.work_title,
             performance: r.performance_id.map(PerformanceId::from_raw),

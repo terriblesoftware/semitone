@@ -75,7 +75,11 @@ pub struct MbWorkRef {
 pub struct MbRecording {
     pub id: Mbid,
     pub title: Title,
-    pub artists: Vec<MbArtist>,
+    /// Who performs on it: its performance relationships (performer,
+    /// instrument, vocal, conductor, orchestra, …) when it has any, else its
+    /// artist credit. Classical artist credits name the composer too, so
+    /// they alone cannot tell a composer from a performer.
+    pub performers: Vec<MbArtist>,
     /// Works this recording is a performance of.
     pub works: Vec<MbWorkRef>,
 }
@@ -149,7 +153,10 @@ impl MusicBrainz {
 
     pub async fn recording(&self, id: Mbid) -> Result<Option<MbRecording>, MusicBrainzError> {
         let raw: Option<wire::Recording> = self
-            .get(&format!("recording/{id}"), "artist-credits+work-rels")
+            .get(
+                &format!("recording/{id}"),
+                "artist-credits+artist-rels+work-rels",
+            )
             .await?;
         Ok(raw.and_then(wire::Recording::into_model))
     }
@@ -203,6 +210,57 @@ impl MusicBrainz {
     }
 }
 
+/// The name to show for a MusicBrainz artist. MusicBrainz names artists in
+/// their own script (矢代秋雄, Игорь Стравинский) and gives a Latin sort
+/// name ("Yashiro, Akio"); the providers Semitone hears from use the Latin
+/// form, so a name in another script is replaced by its sort name, put back
+/// in reading order.
+fn readable_name(name: &str, sort_name: Option<&str>) -> String {
+    let latin = |s: &str| {
+        s.chars()
+            .filter(|c| c.is_alphabetic())
+            .all(|c| c <= '\u{024F}' || ('\u{1E00}'..='\u{1EFF}').contains(&c))
+    };
+    match sort_name {
+        Some(sort) if !latin(name) && latin(sort) && !sort.trim().is_empty() => {
+            match sort.split_once(", ") {
+                Some((last, first)) if !first.contains(", ") => format!("{first} {last}"),
+                _ => sort.to_owned(),
+            }
+        }
+        _ => name.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::readable_name;
+
+    #[test]
+    fn names_in_other_scripts_use_their_latin_sort_name() {
+        assert_eq!(
+            readable_name("矢代秋雄", Some("Yashiro, Akio")),
+            "Akio Yashiro"
+        );
+        assert_eq!(
+            readable_name("Игорь Фёдорович Стравинский", Some("Stravinsky, Igor")),
+            "Igor Stravinsky"
+        );
+        // Latin names (accents included) are kept as MusicBrainz has them.
+        assert_eq!(
+            readable_name("Antonín Dvořák", Some("Dvořák, Antonín")),
+            "Antonín Dvořák"
+        );
+        assert_eq!(
+            readable_name("Berliner Philharmoniker", Some("Berliner Philharmoniker")),
+            "Berliner Philharmoniker"
+        );
+        // Without a usable sort name, the original stays.
+        assert_eq!(readable_name("矢代秋雄", None), "矢代秋雄");
+        assert_eq!(readable_name("矢代秋雄", Some("矢代秋雄")), "矢代秋雄");
+    }
+}
+
 /// MusicBrainz's JSON, as sent.
 mod wire {
     use semitone_domain::catalog::{Mbid, PersonName, Position, Title};
@@ -229,6 +287,8 @@ mod wire {
     struct Artist {
         id: String,
         name: String,
+        #[serde(rename = "sort-name")]
+        sort_name: Option<String>,
     }
 
     #[derive(Debug, Deserialize)]
@@ -258,9 +318,10 @@ mod wire {
 
     impl Artist {
         fn into_model(self) -> Option<MbArtist> {
+            let name = super::readable_name(&self.name, self.sort_name.as_deref());
             Some(MbArtist {
                 id: Mbid::parse(&self.id).ok()?,
-                name: PersonName::parse(&self.name).ok()?,
+                name: PersonName::parse(&name).ok()?,
             })
         }
     }
@@ -276,20 +337,44 @@ mod wire {
 
     impl Recording {
         pub(super) fn into_model(self) -> Option<MbRecording> {
+            /// Relationship types naming someone who performs on a recording.
+            const PERFORMING: &[&str] = &[
+                "performer",
+                "instrument",
+                "vocal",
+                "conductor",
+                "performing orchestra",
+                "chorus master",
+                "concertmaster",
+            ];
+            let mut related: Vec<MbArtist> = Vec::new();
+            let mut works = Vec::new();
+            for relation in self.relations {
+                match (relation.kind.as_str(), relation.artist, relation.work) {
+                    ("performance", _, Some(work)) => works.extend(work.into_model()),
+                    (kind, Some(artist), _) if PERFORMING.contains(&kind) => {
+                        if let Some(artist) = artist.into_model()
+                            && !related.iter().any(|a| a.id == artist.id)
+                        {
+                            related.push(artist);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let performers = if related.is_empty() {
+                self.artist_credit
+                    .into_iter()
+                    .filter_map(|c| c.artist.into_model())
+                    .collect()
+            } else {
+                related
+            };
             Some(MbRecording {
                 id: Mbid::parse(&self.id).ok()?,
                 title: Title::parse(&self.title).ok()?,
-                artists: self
-                    .artist_credit
-                    .into_iter()
-                    .filter_map(|c| c.artist.into_model())
-                    .collect(),
-                works: self
-                    .relations
-                    .into_iter()
-                    .filter(|r| r.kind == "performance")
-                    .filter_map(|r| r.work?.into_model())
-                    .collect(),
+                performers,
+                works,
             })
         }
     }

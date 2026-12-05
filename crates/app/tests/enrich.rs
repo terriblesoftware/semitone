@@ -215,9 +215,18 @@ async fn mountmusicbrainz_server(server: &MockServer) {
         format!("/ws/2/recording/{RECORDING}"),
         json!({
             "id": RECORDING, "title": "Goldberg-Variationen, BWV 988: Aria",
-            "artist-credit": [{ "name": "Glenn Gould", "artist": { "id": GOULD, "name": "Glenn Gould" } }],
-            "relations": [{ "type": "performance", "target-type": "work", "direction": "forward",
-                            "work": { "id": ARIA, "title": "Goldberg-Variationen, BWV 988: Aria" } }]
+            // As MusicBrainz's classical guidelines credit it: the composer
+            // first, then the performers; who performs is in the relations.
+            "artist-credit": [
+                { "name": "Johann Sebastian Bach", "artist": { "id": BACH, "name": "Johann Sebastian Bach" } },
+                { "name": "Glenn Gould", "artist": { "id": GOULD, "name": "Glenn Gould" } }
+            ],
+            "relations": [
+                { "type": "performance", "target-type": "work", "direction": "forward",
+                  "work": { "id": ARIA, "title": "Goldberg-Variationen, BWV 988: Aria" } },
+                { "type": "instrument", "target-type": "artist", "direction": "backward",
+                  "artist": { "id": GOULD, "name": "Glenn Gould" } }
+            ]
         }),
     )
     .mount(server)
