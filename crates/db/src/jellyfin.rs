@@ -72,18 +72,6 @@ pub async fn servers(executor: impl PgExecutor<'_>) -> Result<Vec<JellyfinServer
     .collect())
 }
 
-pub async fn server_exists(
-    executor: impl PgExecutor<'_>,
-    id: JellyfinServerId,
-) -> Result<bool, DbError> {
-    Ok(sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT 1 FROM jellyfin_servers WHERE id = $1) AS "exists!""#,
-        id.get()
-    )
-    .fetch_one(executor)
-    .await?)
-}
-
 pub async fn server_url(
     executor: impl PgExecutor<'_>,
     id: JellyfinServerId,

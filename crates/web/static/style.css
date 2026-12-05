@@ -212,15 +212,13 @@ hr { border: 0; border-top: 1px solid var(--border); }
 .page-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
 .breadcrumbs { font-size: var(--text-s); color: var(--muted); margin-bottom: var(--space-2); }
 .breadcrumbs a { color: var(--muted); text-decoration: underline; }
-.title-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.title-row h1 { margin-right: auto; }
 .lede { font-size: var(--text-l); color: var(--muted); }
 .hero { padding: var(--space-6) 0; max-width: 560px; }
 .hero h1 { font-size: 32px; }
 
 /* Facts: a figure over its label. */
-.stats, .profile-stats { display: flex; gap: var(--space-5); flex-wrap: wrap; margin: var(--space-2) 0 var(--space-5); }
-.page-header .stats, .profile-hero .stats { margin-bottom: 0; }
+.stats { display: flex; gap: var(--space-5); flex-wrap: wrap; margin: var(--space-2) 0 var(--space-5); }
+.page-header .stats { margin-bottom: 0; }
 .stat { display: grid; }
 .stat-value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .stat-label { color: var(--muted); font-size: var(--text-s); }
@@ -363,7 +361,6 @@ button.small-link { font-size: var(--text-s); }
 }
 .badge.ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
 .badge.danger { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
-.love-mark { color: var(--love); padding: 0 var(--space-2); }
 
 /* Segmented choices (period, metric): joined buttons. */
 .segmented { display: inline-flex; flex-wrap: wrap; margin: 0; }
@@ -399,7 +396,6 @@ button.small-link { font-size: var(--text-s); }
 .menu-items:not(.menu-wide) button.danger:hover { color: #ffffff; background: var(--danger); }
 .menu-items hr { margin: 3px 0; }
 .menu-items form { margin: 0; }
-.menu-label { padding: 4px 12px 2px; font-size: var(--text-xs); color: var(--faint); }
 .menu-items.menu-wide { width: min(380px, 90vw); padding: var(--space-3); text-align: left; }
 
 /* Tags. */
