@@ -1,10 +1,11 @@
 //! Tagging catalog entries by vote. The section is swapped in place by
 //! htmx and works as plain forms without JavaScript.
 
+use crate::extract::{Form, Path};
 use askama::Template;
 use axum::{
-    Form, Router,
-    extract::{Path, State},
+    Router,
+    extract::State,
     response::{IntoResponse, Redirect, Response},
     routing::post,
 };

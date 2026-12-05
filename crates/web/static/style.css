@@ -11,7 +11,8 @@
 
    Strict CSP: no inline styles. Colours that depend on data (heat cells,
    placeholder art) are classes. Everything works without JavaScript;
-   htmx only swaps some actions in place. */
+   htmx only swaps some actions in place, and menus.js closes open menus
+   on an outside click or Escape. */
 
 /* 1. Tokens ---------------------------------------------------------------- */
 
@@ -563,4 +564,22 @@ details.inline-edit form { margin: var(--space-2) 0; }
 .help:hover .help-text, .help:focus .help-text { display: block; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .help-text { background: #2e2a1a; border-color: #5c5222; }
+}
+
+/* A search in flight (htmx marks the picker while it waits). */
+.pick-searching { display: none; font-size: var(--text-s); color: var(--muted); padding: 3px 0; }
+.picker.htmx-request .pick-searching { display: block; }
+
+/* A destructive menu item asks once more before acting. */
+.menu-items details.confirm > summary {
+  list-style: none; cursor: pointer; padding: 5px 12px; font-size: 13px; color: var(--danger);
+}
+.menu-items details.confirm > summary::-webkit-details-marker { display: none; }
+.menu-items details.confirm > summary:hover { background: var(--danger); color: #ffffff; }
+.menu-items details.confirm[open] > summary { font-weight: 700; }
+.menu-items details.confirm form { padding: 4px 12px 8px; }
+.menu-items details.confirm p { margin: 0 0 6px; font-size: var(--text-s); color: var(--muted); max-width: 220px; }
+.menu-items:not(.menu-wide) details.confirm button.danger {
+  display: inline-flex; width: auto; padding: 3px 12px; border: 1px solid var(--danger); border-radius: var(--radius);
+  background: var(--danger); color: #ffffff; font-weight: 700; font-size: 12px;
 }

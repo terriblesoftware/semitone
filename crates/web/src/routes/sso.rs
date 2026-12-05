@@ -4,9 +4,10 @@
 //! verifier) in the visitor's session; the callback takes them out again,
 //! so each can be used once, and only by the session that started it.
 
+use crate::extract::{Form, Query};
 use axum::{
-    Form, Router,
-    extract::{Query, State},
+    Router,
+    extract::State,
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},
 };

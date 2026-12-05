@@ -6,10 +6,11 @@
 
 use std::collections::HashMap;
 
+use crate::extract::{Form, Path};
 use askama::Template;
 use axum::{
-    Form, Router,
-    extract::{Path, State},
+    Router,
+    extract::State,
     response::{Redirect, Response},
     routing::{get, post},
 };

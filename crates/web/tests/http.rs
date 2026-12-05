@@ -293,6 +293,21 @@ async fn pages_carry_security_headers_and_anonymous_visits_store_no_session(pool
 }
 
 #[sqlx::test(migrator = "semitone_db::MIGRATOR")]
+async fn unreadable_addresses_get_the_site_error_page(pool: PgPool) {
+    let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
+    // An unknown kind and a non-numeric id name no page.
+    for path in ["/song/1/history", "/work/abc", "/pick/planet?field=x"] {
+        let response = browser.get(path).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+        let page = body(response).await;
+        assert!(
+            page.contains("There is nothing here.") && page.contains(r#"class="site-header""#),
+            "{path}"
+        );
+    }
+}
+
+#[sqlx::test(migrator = "semitone_db::MIGRATOR")]
 async fn profiles_have_one_canonical_url(pool: PgPool) {
     let mut browser = Browser::new(pool, RegistrationPolicy::Open).await;
     register(&mut browser, "ClaraSchumann", "").await;
@@ -976,10 +991,10 @@ mod catalog_pages {
                 &[("name", "x"), ("vote", "maybe")],
             )
             .await;
-        assert_eq!(
-            bad.status(),
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "rejected before the handler"
+        assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+        assert!(
+            body(bad).await.contains("That form could not be read"),
+            "our error page, not the framework's text"
         );
     }
 

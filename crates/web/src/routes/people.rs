@@ -1,9 +1,10 @@
 //! Bookmarked people and listening comparisons, both on request only.
 
+use crate::extract::{Form, Path};
 use askama::Template;
 use axum::{
-    Form, Router,
-    extract::{Path, State},
+    Router,
+    extract::State,
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},
 };

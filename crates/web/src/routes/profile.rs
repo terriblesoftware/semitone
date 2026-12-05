@@ -1,9 +1,10 @@
 //! Public user profiles: listening totals, rankings, history, now playing.
 
+use crate::extract::{Path, Query};
 use askama::Template;
 use axum::{
     Router,
-    extract::{Path, Query, State},
+    extract::State,
     response::{IntoResponse, Redirect, Response},
     routing::get,
 };

@@ -4,10 +4,11 @@
 //! its verdicts onto HTTP. Row actions are htmx-enhanced: with htmx they
 //! swap the affected table row in place, without it they post and redirect.
 
+use crate::extract::{Form, Path};
 use askama::Template;
 use axum::{
-    Form, Router,
-    extract::{Path, State},
+    Router,
+    extract::State,
     http::StatusCode,
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},

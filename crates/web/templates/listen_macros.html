@@ -33,10 +33,14 @@
           {%- endif %}
           {%- if let Some(username) = owner %}
           <hr>
-          <form method="post" action="/user/{{ username }}/listens/{{ row.id }}/delete">
-            <input type="hidden" name="return_to" value="{{ return_to }}">
-            <button type="submit" class="danger">Delete this listen</button>
-          </form>
+          <details class="confirm">
+            <summary>Delete this listen…</summary>
+            <form method="post" action="/user/{{ username }}/listens/{{ row.id }}/delete">
+              <input type="hidden" name="return_to" value="{{ return_to }}">
+              <p>Remove it from your history and totals? This can’t be undone.</p>
+              <button type="submit" class="danger">Delete</button>
+            </form>
+          </details>
           {%- endif %}
         </div>
       </details>

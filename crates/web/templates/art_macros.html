@@ -9,8 +9,9 @@
   <label>{{ label }}
     <input type="search" name="{{ field }}_query" placeholder="{{ placeholder }}" autocomplete="off"
            hx-get="/pick/{{ kind }}?field={{ field }}" hx-trigger="input changed delay:250ms, search"
-           hx-target="next .picker-results" hx-swap="innerHTML">
+           hx-target="next .picker-results" hx-swap="innerHTML" hx-indicator="closest .picker">
   </label>
+  <span class="pick-searching" aria-hidden="true">Searching…</span>
   <div class="picker-results" aria-live="polite"></div>
 </div>
 {%- endmacro %}

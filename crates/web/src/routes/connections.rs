@@ -6,9 +6,10 @@
 //! an authorization is harmless to trigger cross-site; the callback is what
 //! must be (and is) bound to this session, via the OAuth `state`.
 
+use crate::extract::Query;
 use axum::{
     Router,
-    extract::{Query, State},
+    extract::State,
     response::Redirect,
     routing::{get, post},
 };

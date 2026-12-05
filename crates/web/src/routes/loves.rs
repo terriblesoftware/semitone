@@ -1,10 +1,11 @@
 //! Loving recordings and works: a toggle that htmx swaps in place, and
 //! that still works as a plain form without JavaScript.
 
+use crate::extract::{Form, Path};
 use askama::Template;
 use axum::{
-    Form, Router,
-    extract::{Path, State},
+    Router,
+    extract::State,
     response::{IntoResponse, Redirect, Response},
     routing::post,
 };

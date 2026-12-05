@@ -6,13 +6,9 @@
 
 use std::collections::HashMap;
 
+use crate::extract::{Path, Query};
 use askama::Template;
-use axum::{
-    Router,
-    extract::{Path, Query, State},
-    response::Response,
-    routing::get,
-};
+use axum::{Router, extract::State, response::Response, routing::get};
 use semitone_app::{App, ListenedTo};
 use semitone_domain::{
     EditId, PerformanceId, PersonId, RecordingId, WorkId,

@@ -1,9 +1,10 @@
 //! Signing in, registering, and signing out.
 
+use crate::extract::{Form, Query};
 use askama::Template;
 use axum::{
-    Form, Router,
-    extract::{Query, State},
+    Router,
+    extract::State,
     http::StatusCode,
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},

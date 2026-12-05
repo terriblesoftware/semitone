@@ -1,8 +1,9 @@
 //! Self-service account settings.
 
+use crate::extract::{Form, Path};
 use askama::Template;
 use axum::{
-    Form, Router,
+    Router,
     extract::State,
     extract::{DefaultBodyLimit, Multipart},
     http::StatusCode,
@@ -463,7 +464,7 @@ async fn revoke_token(
     State(app): State<App>,
     SignedIn(user): SignedIn,
     session: Session,
-    axum::extract::Path(id): axum::extract::Path<ApiTokenId>,
+    Path(id): Path<ApiTokenId>,
 ) -> Result<Response, WebError> {
     if app.submissions().revoke_token(&user, id).await? {
         Flash::notice("Token revoked. Players using it can no longer submit listens.")

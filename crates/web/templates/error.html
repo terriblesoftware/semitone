@@ -8,10 +8,25 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <main class="page narrow">
+  {#- No user menu: an error page does not know who is asking. #}
+  <header class="site-header">
+    <nav class="nav" aria-label="Main">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">♯</span>Semitone</a>
+      <div class="nav-primary">
+        <a href="/browse">Browse</a>
+        <a href="/charts">Charts</a>
+      </div>
+      <form class="nav-search" method="get" action="/search" role="search">
+        <input type="search" name="q" placeholder="Search artists, works, recordings…" aria-label="Search the catalog" minlength="2">
+      </form>
+    </nav>
+  </header>
+  <main class="page">
+    <div class="narrow">
     <p class="eyebrow">{{ status.as_u16() }}{% if let Some(reason) = status.canonical_reason() %} · {{ reason }}{% endif %}</p>
     <h1>{{ message }}</h1>
-    <p><a href="/">Back to Semitone</a></p>
+    <p><a href="/">Go to the front page</a>, or search above.</p>
+    </div>
   </main>
 </body>
 </html>

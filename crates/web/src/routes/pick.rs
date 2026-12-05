@@ -4,13 +4,9 @@
 //! (the CSP allows none). Without JavaScript, the search box itself accepts
 //! a pasted page link or id.
 
+use crate::extract::{Path, Query};
 use askama::Template;
-use axum::{
-    Router,
-    extract::{Path, Query, State},
-    response::Response,
-    routing::get,
-};
+use axum::{Router, extract::State, response::Response, routing::get};
 use semitone_app::App;
 use semitone_domain::browse::SearchQuery;
 use std::collections::HashMap;

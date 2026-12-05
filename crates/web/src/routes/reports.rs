@@ -1,9 +1,10 @@
 //! Weekly, monthly and yearly listening reports, on the owner's wall clock.
 
+use crate::extract::Path;
 use askama::Template;
 use axum::{
     Router,
-    extract::{Path, State},
+    extract::State,
     response::{IntoResponse, Redirect, Response},
     routing::get,
 };

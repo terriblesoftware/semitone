@@ -1,12 +1,8 @@
 //! Instance-wide charts: what everyone here has been listening to.
 
+use crate::extract::Query;
 use askama::Template;
-use axum::{
-    Router,
-    extract::{Query, State},
-    response::Response,
-    routing::get,
-};
+use axum::{Router, extract::State, response::Response, routing::get};
 use semitone_app::App;
 use semitone_domain::stats::{Metric, Totals};
 

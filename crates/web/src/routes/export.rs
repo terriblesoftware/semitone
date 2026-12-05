@@ -1,10 +1,11 @@
 //! Exporting one's own listening history, streamed page by page so even a
 //! lifetime of listens never sits in memory at once.
 
+use crate::extract::Path;
 use axum::{
     Router,
     body::{Body, Bytes},
-    extract::{Path, State},
+    extract::State,
     http::{HeaderValue, header},
     response::{IntoResponse, Response},
     routing::get,

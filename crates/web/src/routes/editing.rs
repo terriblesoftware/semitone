@@ -5,13 +5,9 @@
 //! recorded in history, revertible, and refused on locked entries for
 //! anyone but editors.
 
+use crate::extract::Path;
 use askama::Template;
-use axum::{
-    Router,
-    extract::{Path, State},
-    response::Response,
-    routing::get,
-};
+use axum::{Router, extract::State, response::Response, routing::get};
 use semitone_app::App;
 use semitone_domain::{
     PersonId, RecordingId, WorkId,

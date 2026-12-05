@@ -17,6 +17,7 @@ mod assets;
 mod auth;
 mod edit_form;
 mod error;
+mod extract;
 mod flash;
 mod form;
 mod format;

@@ -22,6 +22,11 @@ const ASSETS: &[Asset] = &[
         body: include_bytes!("../static/style.css"),
     },
     Asset {
+        name: "menus.js",
+        content_type: "text/javascript; charset=utf-8",
+        body: include_bytes!("../static/menus.js"),
+    },
+    Asset {
         name: "htmx.min.js",
         content_type: "text/javascript; charset=utf-8",
         body: include_bytes!("../static/htmx.min.js"),
